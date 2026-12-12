@@ -1,6 +1,7 @@
 import type { ApiModel } from "../types";
+import { API_BASE } from "./api";
 
-export const API_BASE = "https://sentez-api.vercel.app";
+export { API_BASE };
 
 export const FALLBACK_MODELS: ApiModel[] = [
   { id: "sentez-flow-1", owned_by: "sentez" },

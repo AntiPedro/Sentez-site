@@ -3,6 +3,8 @@ import type { Attachment, Conversation, Effort, Message, Settings } from "../typ
 import { loadJSON, saveJSON, uid } from "./utils";
 import { buildReply } from "./mock";
 import type { ErrorCode } from "./errors";
+import { ApiError, buildChatMessages, generateImage, resolveApiKey, streamChat } from "./api";
+import { modelThinks } from "./models";
 
 const KEY = "sentez:conversations";
 const ACTIVE_KEY = "sentez:active";
@@ -81,11 +83,100 @@ export function useChat(opts: {
     setStreaming((s) => (s && s.msgId === msgId ? null : s));
   }, []);
 
-  /** Asistan yanıtını (mock) akıtarak üretir. */
+  /** Gerçek Sentez API'sine istek atar (sohbet: SSE akışı, görsel: images/generations). */
+  const runLive = useCallback(
+    (convId: string, history: Message[], key: string) => {
+      const { modelId, isImage, settings, effort } = optsRef.current;
+      const msgId = uid();
+      const msg: Message = {
+        id: msgId,
+        role: "assistant",
+        content: "",
+        model: modelId,
+        createdAt: Date.now(),
+        status: "streaming",
+      };
+      setConvs((prev) =>
+        prev.map((c) => (c.id === convId ? { ...c, messages: [...c.messages, msg], updatedAt: Date.now() } : c)),
+      );
+      setStreaming({ convId, msgId });
+
+      const ctrl = new AbortController();
+      let rText = "";
+      let cText = "";
+      let finished = false;
+      let flushTimer: ReturnType<typeof setTimeout> | undefined;
+
+      const flush = () => {
+        flushTimer = undefined;
+        if (finished) return;
+        patchMessage(convId, msgId, { content: cText, reasoning: rText || undefined });
+      };
+      const schedule = () => {
+        if (!flushTimer) flushTimer = setTimeout(flush, 40);
+      };
+      const end = (patch: Partial<Message>) => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(flushTimer);
+        patchMessage(convId, msgId, { content: cText, reasoning: rText || undefined, ...patch });
+        setStreaming((s) => (s && s.msgId === msgId ? null : s));
+        if (cancelRef.current === cancel) cancelRef.current = null;
+      };
+      const cancel = () => {
+        ctrl.abort();
+        end({ status: "stopped" });
+      };
+      cancelRef.current = cancel;
+
+      const fail = (e: unknown) => {
+        if (ctrl.signal.aborted) return;
+        const code: ErrorCode = e instanceof ApiError ? e.code : "unknown";
+        end({ status: "error", error: code });
+      };
+
+      if (isImage) {
+        const prompt = [...history].reverse().find((m) => m.role === "user")?.content ?? "";
+        generateImage({ key, model: modelId, prompt, signal: ctrl.signal })
+          .then((image) => end({ status: "done", image }))
+          .catch(fail);
+      } else {
+        streamChat({
+          key,
+          model: modelId,
+          messages: buildChatMessages(history, settings.systemPrompt, settings.userName),
+          effort,
+          thinks: modelThinks(modelId),
+          signal: ctrl.signal,
+          onReasoning: (t) => {
+            rText += t;
+            schedule();
+          },
+          onContent: (t) => {
+            cText += t;
+            schedule();
+          },
+        })
+          .then(() => end({ status: cText || rText ? "done" : "error", ...(cText || rText ? {} : { error: "unknown" }) }))
+          .catch(fail);
+      }
+    },
+    [patchMessage],
+  );
+
+  /** Asistan yanıtını üretir: API anahtarı varsa gerçek API, yoksa demo (mock) yanıt. */
   const runAssistant = useCallback(
-    (convId: string, prompt: string, attachments: Attachment[]) => {
+    (convId: string, history: Message[]) => {
       cancelRef.current?.();
       const { modelId, isImage, settings, effort } = optsRef.current;
+      const key = resolveApiKey(settings);
+      if (key) {
+        runLive(convId, history, key);
+        return;
+      }
+      const lastUser = [...history].reverse().find((m) => m.role === "user");
+      const prompt = lastUser?.content ?? "";
+      const attachments = lastUser?.attachments ?? [];
       const msgId = uid();
       let reply: ReturnType<typeof buildReply>;
       try {
@@ -159,7 +250,7 @@ export function useChat(opts: {
       const startDelay = (reply.reasoning ? 450 : 700) * (isImage ? 1 : { low: 0.6, medium: 1, high: 1.6 }[effort]);
       timer = setTimeout(tick, startDelay * factor);
     },
-    [patchMessage, failWith],
+    [patchMessage, failWith, runLive],
   );
 
   const newChat = useCallback(() => {
@@ -199,7 +290,8 @@ export function useChat(opts: {
           prev.map((c) => (c.id === id ? { ...c, messages: [...c.messages, userMsg], updatedAt: now } : c)),
         );
       }
-      runAssistant(convId, content, attachments);
+      const prior = convs.find((c) => c.id === convId)?.messages ?? [];
+      runAssistant(convId, [...prior, userMsg]);
     },
     [activeId, convs, runAssistant],
   );
@@ -213,13 +305,12 @@ export function useChat(opts: {
       let u = idx - 1;
       while (u >= 0 && active.messages[u].role !== "user") u--;
       if (u < 0) return;
-      const userMsg = active.messages[u];
       cancelRef.current?.();
       const convId = active.id;
       setConvs((prev) =>
         prev.map((c) => (c.id === convId ? { ...c, messages: c.messages.slice(0, u + 1) } : c)),
       );
-      runAssistant(convId, userMsg.content, userMsg.attachments ?? []);
+      runAssistant(convId, active.messages.slice(0, u + 1));
     },
     [active, runAssistant],
   );
@@ -247,7 +338,7 @@ export function useChat(opts: {
             : c,
         ),
       );
-      runAssistant(convId, content, original.attachments ?? []);
+      runAssistant(convId, [...active.messages.slice(0, idx), { ...original, content }]);
     },
     [active, runAssistant],
   );

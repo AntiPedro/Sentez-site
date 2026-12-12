@@ -9,10 +9,22 @@ import { Sidebar, Logo } from "./components/Sidebar";
 import { Composer } from "./components/Composer";
 import { MessageItem } from "./components/MessageItem";
 import { SearchModal } from "./components/SearchModal";
-import { SettingsModal } from "./components/SettingsModal";
+import { SettingsModal, type SettingsTab } from "./components/SettingsModal";
+import { resolveApiKey } from "./lib/api";
 import { cn } from "./utils/cn";
 
-const DEFAULT_SETTINGS: Settings = { theme: "light", userName: "", speed: "normal", reasoningOpen: false };
+const DEFAULT_SETTINGS: Settings = {
+  theme: "light",
+  userName: "",
+  speed: "normal",
+  reasoningOpen: false,
+  apiKey: "",
+  systemPrompt: "",
+  fontSize: "md",
+  enterToSend: true,
+};
+
+const FONT_PX = { sm: 15, md: 16, lg: 17.5 } as const;
 
 const TEXT_SUGGESTIONS = [
   "Merhaba, kimsin sen?",
@@ -37,8 +49,13 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(() => typeof window !== "undefined" && window.innerWidth >= 768);
   const [searchOpen, setSearchOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
+  const openSettings = (tab: SettingsTab = "general") => {
+    setSettingsTab(tab);
+    setSettingsOpen(true);
+  };
 
-  const { models, status } = useModels();
+  const { models, status, refresh } = useModels();
 
   const modelId = useMemo(() => {
     if (models.some((m) => m.id === selected)) return selected;
@@ -66,6 +83,11 @@ export default function App() {
   useEffect(() => saveJSON("sentez:settings", settings), [settings]);
   useEffect(() => saveJSON("sentez:model", selected), [selected]);
   useEffect(() => saveJSON("sentez:effort", effort), [effort]);
+
+  // Yazı boyutu
+  useLayoutEffect(() => {
+    document.documentElement.style.fontSize = `${FONT_PX[settings.fontSize] ?? 16}px`;
+  }, [settings.fontSize]);
 
   // Tema
   useLayoutEffect(() => {
@@ -146,12 +168,14 @@ export default function App() {
       onEffort={setEffort}
       canGenerateImage={!!imageModel}
       onImageMode={setImageMode}
+      enterToSend={settings.enterToSend}
     />
   );
 
   const empty = !active || active.messages.length === 0;
   const suggestions = isImage ? IMAGE_SUGGESTIONS : TEXT_SUGGESTIONS;
   const name = settings.userName.trim();
+  const live = !!resolveApiKey(settings);
 
   return (
     <div className="flex h-full overflow-hidden bg-bg text-fg">
@@ -197,7 +221,7 @@ export default function App() {
           </div>
           <div className="flex items-center gap-1">
             <button
-              onClick={() => setSettingsOpen(true)}
+              onClick={() => openSettings()}
               aria-label="Ayarlar"
               title="Ayarlar"
               className="flex h-10 w-10 items-center justify-center rounded-full transition-colors duration-150 hover:bg-surface"
@@ -269,7 +293,16 @@ export default function App() {
               </button>
               <div className="mx-auto w-full max-w-3xl">{composer}</div>
               <p className="mt-2 text-center text-[11px] text-muted">
-                Sentez demo modunda sahte yanıtlar üretir. Önemli bilgileri kontrol et.
+                {live ? (
+                  "Sentez hata yapabilir. Önemli bilgileri kontrol et."
+                ) : (
+                  <>
+                    Demo modu: sahte yanıtlar üretiliyor.{" "}
+                    <button onClick={() => openSettings("api")} className="underline underline-offset-2 hover:text-fg">
+                      API anahtarı ekle
+                    </button>
+                  </>
+                )}
               </p>
             </div>
           </>
@@ -291,8 +324,10 @@ export default function App() {
           settings={settings}
           onChange={setSettings}
           convs={chat.convs}
-          modelCount={models.length}
+          models={models}
           modelStatus={status}
+          onRefreshModels={refresh}
+          initialTab={settingsTab}
           onClearAll={chat.clearAll}
           onClose={() => setSettingsOpen(false)}
         />

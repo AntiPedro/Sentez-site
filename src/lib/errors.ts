@@ -1,4 +1,5 @@
 export type ErrorCode =
+  | "auth"
   | "network"
   | "timeout"
   | "rate_limit"
@@ -21,6 +22,11 @@ export type ErrorInfo = {
 
 /** Hazır hata mesajları. Bir hata oluştuğunda yalnızca kodunu vermek yeterli. */
 export const ERRORS: Record<ErrorCode, ErrorInfo> = {
+  auth: {
+    title: "API anahtarı geçersiz",
+    text: "Anahtar eksik ya da hatalı. Ayarlar → API bölümünden anahtarını kontrol et.",
+    retry: false,
+  },
   network: {
     title: "Bağlantı kurulamadı",
     text: "İnternet bağlantını kontrol edip tekrar dene.",

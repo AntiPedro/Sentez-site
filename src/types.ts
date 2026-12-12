@@ -43,4 +43,11 @@ export type Settings = {
   userName: string;
   speed: "slow" | "normal" | "fast";
   reasoningOpen: boolean;
+  /** Sentez API anahtarı (yalnızca bu tarayıcıda saklanır). Boşsa demo mod. */
+  apiKey: string;
+  /** Her sohbete eklenen özel talimatlar */
+  systemPrompt: string;
+  fontSize: "sm" | "md" | "lg";
+  /** true: Enter gönderir, Shift+Enter alt satır. false: Ctrl/Cmd+Enter gönderir */
+  enterToSend: boolean;
 };

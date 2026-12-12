@@ -19,6 +19,7 @@ type Props = {
   onEffort: (e: Effort) => void;
   canGenerateImage: boolean;
   onImageMode: (on: boolean) => void;
+  enterToSend?: boolean;
 };
 
 const MAX_FILES = 5;
@@ -79,6 +80,7 @@ export function Composer({
   onEffort,
   canGenerateImage,
   onImageMode,
+  enterToSend = true,
 }: Props) {
   const [text, setText] = useState("");
   const [files, setFiles] = useState<Attachment[]>([]);
@@ -198,7 +200,9 @@ export function Composer({
         rows={1}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+          if (e.nativeEvent.isComposing || e.key !== "Enter") return;
+          const send = enterToSend ? !e.shiftKey : e.ctrlKey || e.metaKey;
+          if (send) {
             e.preventDefault();
             submit();
           }
