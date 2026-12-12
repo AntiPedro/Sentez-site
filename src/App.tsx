@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, Moon, PanelLeft, Settings as SettingsIcon, Sun } from "lucide-react";
+import { ArrowDown, PanelLeft, Settings as SettingsIcon } from "lucide-react";
 import type { Effort, Settings } from "./types";
 import { loadJSON, saveJSON } from "./lib/utils";
 import { useModels } from "./lib/useModels";
@@ -132,8 +132,6 @@ export default function App() {
     chat.send(text, atts);
   };
 
-  const dark = settings.theme === "dark" || (settings.theme === "system" && typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches);
-
   const composer = (
     <Composer
       key={chat.activeId ?? "new"}
@@ -148,7 +146,6 @@ export default function App() {
       onEffort={setEffort}
       canGenerateImage={!!imageModel}
       onImageMode={setImageMode}
-      onOpenSettings={() => setSettingsOpen(true)}
     />
   );
 
@@ -200,14 +197,6 @@ export default function App() {
           </div>
           <div className="flex items-center gap-1">
             <button
-              onClick={() => setSettings((s) => ({ ...s, theme: dark ? "light" : "dark" }))}
-              aria-label="Temayı değiştir"
-              title={dark ? "Açık tema" : "Koyu tema"}
-              className="flex h-10 w-10 items-center justify-center rounded-full transition-colors duration-150 hover:bg-surface"
-            >
-              <span key={dark ? "sun" : "moon"} className="animate-pop flex">{dark ? <Sun size={18} /> : <Moon size={18} />}</span>
-            </button>
-            <button
               onClick={() => setSettingsOpen(true)}
               aria-label="Ayarlar"
               title="Ayarlar"
@@ -258,7 +247,6 @@ export default function App() {
                     busy={!!streaming}
                     reasoningOpen={settings.reasoningOpen}
                     onEdit={chat.editAndResend}
-                    onDelete={chat.deleteMessage}
                     onRegenerate={chat.regenerate}
                   />
                 ))}

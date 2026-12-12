@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, FileText, ImagePlus, Paperclip, Plus, Settings as SettingsIcon, Sparkles, Square, X, Image as ImageIcon } from "lucide-react";
+import { AlertCircle, ArrowUp, FileText, ImagePlus, Paperclip, Plus, Sparkles, Square, X, Image as ImageIcon } from "lucide-react";
 import type { ApiModel, Attachment, Effort } from "../types";
 import { formatSize, uid } from "../lib/utils";
+import { ERRORS, type ErrorCode } from "../lib/errors";
 import { ModelPicker } from "./ModelPicker";
 import { Popover } from "./Popover";
 import { cn } from "../utils/cn";
@@ -18,10 +19,10 @@ type Props = {
   onEffort: (e: Effort) => void;
   canGenerateImage: boolean;
   onImageMode: (on: boolean) => void;
-  onOpenSettings: () => void;
 };
 
 const MAX_FILES = 5;
+const MAX_SIZE = 10 * 1024 * 1024;
 
 function readFile(file: File): Promise<Attachment> {
   return new Promise((resolve) => {
@@ -78,7 +79,6 @@ export function Composer({
   onEffort,
   canGenerateImage,
   onImageMode,
-  onOpenSettings,
 }: Props) {
   const [text, setText] = useState("");
   const [files, setFiles] = useState<Attachment[]>([]);
@@ -87,6 +87,15 @@ export function Composer({
   const fileRef = useRef<HTMLInputElement>(null);
   const photoRef = useRef<HTMLInputElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [notice, setNotice] = useState<ErrorCode | null>(null);
+  const noticeTimer = useRef<number | undefined>(undefined);
+
+  const showNotice = (code: ErrorCode) => {
+    setNotice(code);
+    window.clearTimeout(noticeTimer.current);
+    noticeTimer.current = window.setTimeout(() => setNotice(null), 4500);
+  };
+  useEffect(() => () => window.clearTimeout(noticeTimer.current), []);
 
   useEffect(() => {
     taRef.current?.focus();
@@ -109,7 +118,12 @@ export function Composer({
   };
 
   const addFiles = async (list: FileList | File[]) => {
-    const arr = Array.from(list).slice(0, MAX_FILES - files.length);
+    const incoming = Array.from(list);
+    const room = MAX_FILES - files.length;
+    const fits = incoming.filter((f) => f.size <= MAX_SIZE);
+    if (fits.length < incoming.length) showNotice("file_too_large");
+    else if (incoming.length > room) showNotice("file_too_many");
+    const arr = fits.slice(0, Math.max(0, room));
     if (!arr.length) return;
     const read = await Promise.all(arr.map(readFile));
     setFiles((f) => [...f, ...read].slice(0, MAX_FILES));
@@ -132,6 +146,22 @@ export function Composer({
         drag && "border-fg bg-surface",
       )}
     >
+      {notice && (
+        <div
+          role="alert"
+          className="animate-fade-in mb-2 flex items-start gap-2 px-2 pt-1 text-[13px] leading-5 text-red-500"
+        >
+          <AlertCircle size={15} className="mt-0.5 shrink-0" />
+          <span>
+            <span className="font-medium">{ERRORS[notice].title}.</span>{" "}
+            <span className="text-muted">{ERRORS[notice].text}</span>
+          </span>
+          <button onClick={() => setNotice(null)} aria-label="Kapat" className="ml-auto shrink-0 text-muted hover:text-fg">
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
       {files.length > 0 && (
         <div className="mb-2 flex flex-wrap gap-2 px-1 pt-1">
           {files.map((f) => (
@@ -253,15 +283,6 @@ export function Composer({
                 }}
               />
             )}
-            <div className="mx-2 my-1 h-px bg-line" />
-            <MenuItem
-              icon={<SettingsIcon size={16} />}
-              label="Ayarlar"
-              onClick={() => {
-                setMenuOpen(false);
-                onOpenSettings();
-              }}
-            />
           </Popover>
 
           {isImage && (

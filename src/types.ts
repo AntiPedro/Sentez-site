@@ -15,7 +15,8 @@ export type Message = {
   model?: string;
   attachments?: Attachment[];
   createdAt: number;
-  status?: "streaming" | "done" | "stopped";
+  status?: "streaming" | "done" | "stopped" | "error";
+  error?: string;
 };
 
 export type Conversation = {

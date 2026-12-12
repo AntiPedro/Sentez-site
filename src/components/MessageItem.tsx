@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Check, ChevronsUpDown, Copy, Download, FileText, Lightbulb, Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { AlertCircle, Check, ChevronRight, Copy, Download, FileText, Pencil, RefreshCw } from "lucide-react";
 import type { Message } from "../types";
 import { Markdown } from "./Markdown";
+import { getError } from "../lib/errors";
 import { copyText, downloadFile, formatSize } from "../lib/utils";
 import { cn } from "../utils/cn";
 
@@ -10,7 +11,6 @@ type Props = {
   busy: boolean;
   reasoningOpen: boolean;
   onEdit: (id: string, text: string) => void;
-  onDelete: (id: string) => void;
   onRegenerate: (id: string) => void;
 };
 
@@ -59,26 +59,23 @@ function Reasoning({ text, streaming, defaultOpen }: { text: string; streaming: 
   const [open, setOpen] = useState(defaultOpen);
   useEffect(() => setOpen(defaultOpen), [defaultOpen]);
   return (
-    <div className="mb-4 overflow-hidden rounded-2xl border border-line">
+    <div className="mb-3">
       <button
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm transition-colors duration-150 hover:bg-surface"
+        className="group/r -ml-1 inline-flex items-center gap-1 rounded-lg px-1 py-0.5 text-sm text-muted transition-colors duration-150 hover:text-fg"
       >
-        <Lightbulb size={15} className="text-muted" />
-        <span className={cn("flex-1 font-medium", streaming ? "shimmer-text" : "text-muted")}>
-          {streaming ? "Düşünüyor…" : "Muhakeme"}
-        </span>
-        <ChevronsUpDown size={15} className={cn("text-muted transition-transform duration-300 ease-smooth", open && "rotate-180")} />
+        <span className={cn(streaming && "shimmer-text")}>{streaming ? "Düşünüyor…" : "Düşündü"}</span>
+        <ChevronRight size={14} className={cn("transition-transform duration-300 ease-smooth", open && "rotate-90")} />
       </button>
       <div
         className={cn(
-          "grid transition-[grid-template-rows] duration-300 ease-smooth",
-          open ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+          "grid transition-[grid-template-rows,opacity] duration-300 ease-smooth",
+          open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
         )}
       >
         <div className="overflow-hidden">
-          <div className="whitespace-pre-wrap border-t border-line bg-side px-4 py-3 text-[13px] leading-6 text-muted">
+          <div className="mt-1.5 whitespace-pre-wrap border-l-2 border-line pl-4 text-[14px] leading-7 text-muted">
             {text || "…"}
           </div>
         </div>
@@ -87,7 +84,7 @@ function Reasoning({ text, streaming, defaultOpen }: { text: string; streaming: 
   );
 }
 
-export function MessageItem({ message: m, busy, reasoningOpen, onEdit, onDelete, onRegenerate }: Props) {
+export function MessageItem({ message: m, busy, reasoningOpen, onEdit, onRegenerate }: Props) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(m.content);
 
@@ -170,9 +167,6 @@ export function MessageItem({ message: m, busy, reasoningOpen, onEdit, onDelete,
             >
               <Pencil size={15} />
             </ActionBtn>
-            <ActionBtn label="Sil" onClick={() => onDelete(m.id)}>
-              <Trash2 size={15} />
-            </ActionBtn>
           </div>
         )}
       </div>
@@ -209,11 +203,31 @@ export function MessageItem({ message: m, busy, reasoningOpen, onEdit, onDelete,
         </div>
       )}
 
+      {m.status === "error" && (
+        <div role="alert" className="flex items-start gap-3 py-1">
+          <AlertCircle size={18} className="mt-0.5 shrink-0 text-red-500" />
+          <div className="min-w-0">
+            <p className="text-[15px] font-medium leading-6">{getError(m.error).title}</p>
+            <p className="text-sm leading-6 text-muted">{getError(m.error).text}</p>
+            {getError(m.error).retry && (
+              <button
+                onClick={() => onRegenerate(m.id)}
+                disabled={busy}
+                className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-line px-3.5 py-1.5 text-sm transition-colors duration-150 hover:bg-surface disabled:opacity-40"
+              >
+                <RefreshCw size={14} />
+                Tekrar dene
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {m.status === "stopped" && (
         <div className="mt-2 text-xs text-muted">{m.content || m.reasoning ? "Yanıt durduruldu." : "Yanıt durduruldu, içerik üretilmedi."}</div>
       )}
 
-      {!streaming && (
+      {!streaming && m.status !== "error" && (
         <div className="mt-2 flex items-center gap-0.5 opacity-0 transition focus-within:opacity-100 group-hover:opacity-100 max-md:opacity-100">
           {m.content && <CopyBtn text={m.content} />}
           <ActionBtn label="Yeniden üret" onClick={() => onRegenerate(m.id)} disabled={busy}>
@@ -224,9 +238,6 @@ export function MessageItem({ message: m, busy, reasoningOpen, onEdit, onDelete,
               <Download size={15} />
             </ActionBtn>
           )}
-          <ActionBtn label="Sil" onClick={() => onDelete(m.id)}>
-            <Trash2 size={15} />
-          </ActionBtn>
         </div>
       )}
     </div>

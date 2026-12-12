@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Attachment, Conversation, Effort, Message, Settings } from "../types";
 import { loadJSON, saveJSON, uid } from "./utils";
 import { buildReply } from "./mock";
+import type { ErrorCode } from "./errors";
 
 const KEY = "sentez:conversations";
 const ACTIVE_KEY = "sentez:active";
@@ -63,13 +64,36 @@ export function useChat(opts: {
     cancelRef.current?.();
   }, []);
 
+  /** Asistan mesajını hazır bir hata koduyla ekler. Gerçek API bağlandığında da aynı yol kullanılır. */
+  const failWith = useCallback((convId: string, msgId: string, model: string, code: ErrorCode) => {
+    const msg: Message = {
+      id: msgId,
+      role: "assistant",
+      content: "",
+      model,
+      createdAt: Date.now(),
+      status: "error",
+      error: code,
+    };
+    setConvs((prev) =>
+      prev.map((c) => (c.id === convId ? { ...c, messages: [...c.messages, msg], updatedAt: Date.now() } : c)),
+    );
+    setStreaming((s) => (s && s.msgId === msgId ? null : s));
+  }, []);
+
   /** Asistan yanıtını (mock) akıtarak üretir. */
   const runAssistant = useCallback(
     (convId: string, prompt: string, attachments: Attachment[]) => {
       cancelRef.current?.();
       const { modelId, isImage, settings, effort } = optsRef.current;
-      const reply = buildReply({ prompt, attachments, modelId, isImage, userName: settings.userName, effort });
       const msgId = uid();
+      let reply: ReturnType<typeof buildReply>;
+      try {
+        reply = buildReply({ prompt, attachments, modelId, isImage, userName: settings.userName, effort });
+      } catch {
+        failWith(convId, msgId, modelId, isImage ? "image_failed" : "unknown");
+        return;
+      }
       const msg: Message = {
         id: msgId,
         role: "assistant",
@@ -135,7 +159,7 @@ export function useChat(opts: {
       const startDelay = (reply.reasoning ? 450 : 700) * (isImage ? 1 : { low: 0.6, medium: 1, high: 1.6 }[effort]);
       timer = setTimeout(tick, startDelay * factor);
     },
-    [patchMessage],
+    [patchMessage, failWith],
   );
 
   const newChat = useCallback(() => {
