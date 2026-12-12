@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import type { ApiModel, Effort } from "../types";
-import { isImageModel, modelFamily, prettyName } from "../lib/models";
+import { isImageModel, prettyName } from "../lib/models";
 import { Popover } from "./Popover";
 import { cn } from "../utils/cn";
 
@@ -19,12 +19,7 @@ type Props = {
   onEffort: (e: Effort) => void;
 };
 
-type Sub = "effort" | "more" | null;
-
-function version(id: string) {
-  const m = id.match(/(\d+)(?!.*\d)/);
-  return m ? parseInt(m[1], 10) : 0;
-}
+type Sub = "effort" | null;
 
 export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Props) {
   const [open, setOpen] = useState(false);
@@ -34,22 +29,11 @@ export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Pr
   const selectedImage = isImageModel(models.find((m) => m.id === selected));
   const effortLabel = EFFORTS.find((e) => e.value === effort)?.label;
 
-  // Her ailenin en yeni sürümü ana menüde, eskileri "Diğer modeller" altında.
-  const { primary, more } = useMemo(() => {
-    const newest = new Map<string, ApiModel>();
-    for (const m of models) {
-      const fam = modelFamily(m.id) === "other" ? m.id : modelFamily(m.id);
-      const cur = newest.get(fam);
-      if (!cur || version(m.id) > version(cur.id)) newest.set(fam, m);
-    }
-    const keep = new Set([...newest.values()].map((m) => m.id));
-    const sortFn = (a: ApiModel, b: ApiModel) =>
-      Number(isImageModel(a)) - Number(isImageModel(b)) || version(b.id) - version(a.id);
-    return {
-      primary: models.filter((m) => keep.has(m.id)).sort(sortFn),
-      more: models.filter((m) => !keep.has(m.id)).sort(sortFn),
-    };
-  }, [models]);
+  // Tüm modeller tek listede, sırayla; görsel modeller en sonda.
+  const sorted = useMemo(
+    () => [...models].sort((a, b) => Number(isImageModel(a)) - Number(isImageModel(b))),
+    [models],
+  );
 
   const close = () => {
     setOpen(false);
@@ -121,8 +105,6 @@ export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Pr
       })}
     </>
   );
-
-  const moreList = <>{more.map(modelRow)}</>;
 
   // Masaüstü: ana menünün soluna açılan alt menü
   const flyout = (visible: boolean, children: React.ReactNode, width: string) => (
@@ -209,7 +191,7 @@ export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Pr
       }
     >
       <div onMouseLeave={leaveSub}>
-        <div onMouseEnter={() => hoverSub(null)}>{primary.map(modelRow)}</div>
+        <div onMouseEnter={() => hoverSub(null)}>{sorted.map(modelRow)}</div>
 
         <div onMouseEnter={() => hoverSub(null)} className="mx-2 my-1 h-px bg-line" />
 
@@ -219,16 +201,6 @@ export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Pr
           {!selectedImage && inline("effort", effortList)}
         </div>
 
-        {more.length > 0 && (
-          <>
-            <div onMouseEnter={() => hoverSub(null)} className="mx-2 my-1 h-px bg-line" />
-            <div className="relative">
-              {subRow("more", "Diğer modeller")}
-              {flyout(sub === "more", moreList, "w-56")}
-              {inline("more", moreList)}
-            </div>
-          </>
-        )}
       </div>
     </Popover>
   );
