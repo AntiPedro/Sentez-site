@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, FileText, Plus, Square, X } from "lucide-react";
-import type { ApiModel, Attachment } from "../types";
+import { ArrowUp, FileText, ImagePlus, Paperclip, Plus, Settings as SettingsIcon, Sparkles, Square, X, Image as ImageIcon } from "lucide-react";
+import type { ApiModel, Attachment, Effort } from "../types";
 import { formatSize, uid } from "../lib/utils";
 import { ModelPicker } from "./ModelPicker";
+import { Popover } from "./Popover";
 import { cn } from "../utils/cn";
 
 type Props = {
@@ -13,8 +14,11 @@ type Props = {
   models: ApiModel[];
   selected: string;
   onSelect: (id: string) => void;
-  status: "loading" | "ok" | "error";
-  onRefresh: () => void;
+  effort: Effort;
+  onEffort: (e: Effort) => void;
+  canGenerateImage: boolean;
+  onImageMode: (on: boolean) => void;
+  onOpenSettings: () => void;
 };
 
 const MAX_FILES = 5;
@@ -33,12 +37,56 @@ function readFile(file: File): Promise<Attachment> {
   });
 }
 
-export function Composer({ onSend, onStop, streaming, isImage, models, selected, onSelect, status, onRefresh }: Props) {
+function MenuItem({
+  icon,
+  label,
+  onClick,
+  disabled,
+  active,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  active?: boolean;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      className={cn(
+        "flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors duration-150 hover:bg-hover disabled:opacity-40 disabled:hover:bg-transparent",
+        active && "bg-surface font-medium",
+      )}
+    >
+      <span className="text-muted">{icon}</span>
+      <span className="flex-1">{label}</span>
+      {active && <span className="h-1.5 w-1.5 rounded-full bg-ink" />}
+    </button>
+  );
+}
+
+export function Composer({
+  onSend,
+  onStop,
+  streaming,
+  isImage,
+  models,
+  selected,
+  onSelect,
+  effort,
+  onEffort,
+  canGenerateImage,
+  onImageMode,
+  onOpenSettings,
+}: Props) {
   const [text, setText] = useState("");
   const [files, setFiles] = useState<Attachment[]>([]);
   const [drag, setDrag] = useState(false);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const photoRef = useRef<HTMLInputElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     taRef.current?.focus();
@@ -80,7 +128,7 @@ export function Composer({ onSend, onStop, streaming, isImage, models, selected,
         if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
       }}
       className={cn(
-        "rounded-[28px] border border-line bg-surface/70 p-3 shadow-[0_8px_30px_rgba(0,0,0,0.06)] transition focus-within:border-muted/50 focus-within:bg-surface",
+        "rounded-[28px] border border-line bg-surface/70 p-3 shadow-[0_8px_30px_rgba(0,0,0,0.06)] transition-[border-color,background-color,box-shadow] duration-300 focus-within:border-muted/50 focus-within:bg-surface focus-within:shadow-[0_10px_40px_rgba(0,0,0,0.10)]",
         drag && "border-fg bg-surface",
       )}
     >
@@ -137,7 +185,7 @@ export function Composer({ onSend, onStop, streaming, isImage, models, selected,
       />
 
       <div className="mt-1 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1">
+        <div className="flex min-w-0 items-center gap-1.5">
           <input
             ref={fileRef}
             type="file"
@@ -148,19 +196,89 @@ export function Composer({ onSend, onStop, streaming, isImage, models, selected,
               e.target.value = "";
             }}
           />
-          <button
-            onClick={() => fileRef.current?.click()}
-            disabled={files.length >= MAX_FILES}
-            aria-label="Dosya ekle"
-            title="Dosya ekle"
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-bg/70 ring-1 ring-line transition hover:bg-hover disabled:opacity-40"
+          <input
+            ref={photoRef}
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            onChange={(e) => {
+              if (e.target.files) addFiles(e.target.files);
+              e.target.value = "";
+            }}
+          />
+          <Popover
+            open={menuOpen}
+            onClose={() => setMenuOpen(false)}
+            className="w-60"
+            trigger={
+              <button
+                onClick={() => setMenuOpen((o) => !o)}
+                aria-label="Ekle"
+                aria-expanded={menuOpen}
+                title="Ekle"
+                className="flex h-9 w-9 items-center justify-center rounded-full ring-1 ring-line transition-colors duration-150 hover:bg-hover"
+              >
+                <Plus size={18} className={cn("transition-transform duration-300 ease-smooth", menuOpen && "rotate-[135deg]")} />
+              </button>
+            }
           >
-            <Plus size={17} />
-          </button>
+            <MenuItem
+              icon={<Paperclip size={16} />}
+              label="Dosya yükle"
+              disabled={files.length >= MAX_FILES}
+              onClick={() => {
+                setMenuOpen(false);
+                fileRef.current?.click();
+              }}
+            />
+            <MenuItem
+              icon={<ImageIcon size={16} />}
+              label="Fotoğraf yükle"
+              disabled={files.length >= MAX_FILES}
+              onClick={() => {
+                setMenuOpen(false);
+                photoRef.current?.click();
+              }}
+            />
+            {canGenerateImage && (
+              <MenuItem
+                icon={<Sparkles size={16} />}
+                label="Görsel oluştur"
+                active={isImage}
+                onClick={() => {
+                  setMenuOpen(false);
+                  onImageMode(!isImage);
+                  taRef.current?.focus();
+                }}
+              />
+            )}
+            <div className="mx-2 my-1 h-px bg-line" />
+            <MenuItem
+              icon={<SettingsIcon size={16} />}
+              label="Ayarlar"
+              onClick={() => {
+                setMenuOpen(false);
+                onOpenSettings();
+              }}
+            />
+          </Popover>
+
+          {isImage && (
+            <button
+              onClick={() => onImageMode(false)}
+              title="Görsel modunu kapat"
+              className="animate-pop inline-flex h-9 items-center gap-1.5 rounded-full bg-ink pl-3 pr-2.5 text-[13px] font-medium text-ink-fg transition-opacity hover:opacity-85"
+            >
+              <ImagePlus size={15} />
+              <span className="max-sm:hidden">Görsel oluştur</span>
+              <X size={13} className="opacity-70" />
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
-          <ModelPicker models={models} selected={selected} onSelect={onSelect} status={status} onRefresh={onRefresh} />
+          <ModelPicker models={models} selected={selected} onSelect={onSelect} effort={effort} onEffort={onEffort} />
           {streaming ? (
             <button
               onClick={onStop}

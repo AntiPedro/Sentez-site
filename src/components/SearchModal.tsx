@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { MessageSquare, Search, X } from "lucide-react";
 import type { Conversation } from "../types";
+import { Modal } from "./Modal";
 
 type Props = {
   convs: Conversation[];
@@ -9,6 +10,14 @@ type Props = {
 };
 
 export function SearchModal({ convs, onClose, onSelect }: Props) {
+  return (
+    <Modal onClose={onClose} align="top" className="max-w-xl rounded-3xl">
+      {(close) => <SearchBody convs={convs} onClose={close} onSelect={onSelect} />}
+    </Modal>
+  );
+}
+
+function SearchBody({ convs, onClose, onSelect }: Props) {
   const [q, setQ] = useState("");
   const [cursor, setCursor] = useState(0);
 
@@ -36,7 +45,6 @@ export function SearchModal({ convs, onClose, onSelect }: Props) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
       if (e.key === "ArrowDown") {
         e.preventDefault();
         setCursor((c) => Math.min(c + 1, Math.max(results.length - 1, 0)));
@@ -54,11 +62,7 @@ export function SearchModal({ convs, onClose, onSelect }: Props) {
   }, [results, cursor, onClose, onSelect]);
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-start justify-center bg-black/30 p-4 pt-[12vh] backdrop-blur-sm" onMouseDown={onClose}>
-      <div
-        onMouseDown={(e) => e.stopPropagation()}
-        className="animate-pop w-full max-w-xl overflow-hidden rounded-3xl border border-line bg-bg shadow-2xl"
-      >
+    <>
         <div className="flex items-center gap-3 border-b border-line px-5 py-4">
           <Search size={18} className="text-muted" />
           <input
@@ -83,7 +87,7 @@ export function SearchModal({ convs, onClose, onSelect }: Props) {
                 key={c.id}
                 onClick={() => onSelect(c.id)}
                 onMouseEnter={() => setCursor(i)}
-                className={`flex w-full items-start gap-3 rounded-2xl px-3 py-2.5 text-left transition ${
+                className={`flex w-full items-start gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors duration-150 ${
                   i === cursor ? "bg-surface" : ""
                 }`}
               >
@@ -96,7 +100,6 @@ export function SearchModal({ convs, onClose, onSelect }: Props) {
             ))
           )}
         </div>
-      </div>
-    </div>
+    </>
   );
 }

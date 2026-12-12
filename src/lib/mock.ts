@@ -1,5 +1,5 @@
-import type { Attachment } from "../types";
-import { modelThinks, prettyName } from "./models";
+import type { Attachment, Effort } from "../types";
+import { modelFamily, modelThinks, prettyName } from "./models";
 
 export type MockReply = { reasoning?: string; content: string; image?: string };
 
@@ -9,6 +9,7 @@ type Input = {
   modelId: string;
   isImage: boolean;
   userName?: string;
+  effort?: Effort;
 };
 
 function detectEnglish(p: string) {
@@ -136,7 +137,7 @@ onSearch("sentez");
 ${en ? "Use it to avoid firing work on every keystroke." : "Her tuş vuruşunda iş tetiklememek için kullanabilirsin."}`;
 }
 
-export function buildReply({ prompt, attachments = [], modelId, isImage, userName }: Input): MockReply {
+export function buildReply({ prompt, attachments = [], modelId, isImage, userName, effort = "medium" }: Input): MockReply {
   const p = prompt.trim();
   const en = detectEnglish(p);
   const name = userName?.trim();
@@ -161,7 +162,7 @@ export function buildReply({ prompt, attachments = [], modelId, isImage, userNam
     thought = en ? "A greeting. Keep it warm and short, then ask what they need." : "Bir selamlama. Sıcak ve kısa tutup ne istediğini sorayım.";
   } else if (/(kimsin|nesin|adın ne|who are you|what are you)/i.test(p)) {
     content = en
-      ? `I'm **${model}**, part of the Sentez model family. Right now I'm answering in demo mode with mock replies, but the model list on the left comes live from the Sentez API.`
+      ? `I'm **${model}**, part of the Sentez model family. Right now I'm answering in demo mode with mock replies, but the model list comes live from the Sentez API.`
       : `Ben **${model}**, Sentez model ailesinin bir parçasıyım. Şu an demo modunda sahte yanıtlar veriyorum; ama model listesi canlı olarak Sentez API'sinden geliyor.`;
     thought = en ? "They ask about my identity. Answer honestly: demo mode." : "Kimliğimi soruyor. Dürüstçe cevaplayayım: şu an demo modundayım.";
   } else if (/(teşekkür|sağ ?ol|eyvallah|thanks|thank you)/i.test(p)) {
@@ -217,7 +218,7 @@ Here's how I'd approach it:
 2. **Break it down** — split it into small, checkable steps.
 3. **Iterate** — try the smallest step first and adjust.
 
-This is a **mock reply** from \`${modelId}\`. When the chat endpoint is connected, you'll get real answers here.`
+This is a **mock reply** from **${model}**. When the chat endpoint is connected, you'll get real answers here.`
       : `Güzel soru. Şunu sordun: *"${short(p, 90)}"*
 
 Ben şöyle yaklaşırdım:
@@ -226,7 +227,7 @@ Ben şöyle yaklaşırdım:
 2. **Parçala** — küçük ve kontrol edilebilir adımlara böl.
 3. **Tekrarla** — en küçük adımı dene ve ayarla.
 
-Bu, \`${modelId}\` modelinden gelen bir **mock yanıttır**. Sohbet endpoint'i bağlandığında burada gerçek cevaplar göreceksin.`;
+Bu, **${model}** modelinden gelen bir **mock yanıttır**. Sohbet endpoint'i bağlandığında burada gerçek cevaplar göreceksin.`;
     thought = en
       ? `The user wrote: "${short(p, 60)}". No special intent detected, so I'll give a general step-by-step approach.`
       : `Kullanıcı şunu yazdı: "${short(p, 60)}". Özel bir niyet yok; genel, adım adım bir yaklaşım sunacağım.`;
@@ -240,13 +241,25 @@ Bu, \`${modelId}\` modelinden gelen bir **mock yanıttır**. Sohbet endpoint'i b
         : `📎 ${attachments.length} dosya aldım: *${short(names, 80)}*.\n\n`) + content;
   }
 
-  const reasoning = modelThinks(modelId)
-    ? `${thought}\n\n${
+  // Çaba: düşük = kısa düşünme, yüksek = daha uzun, adım adım düşünme
+  const thinks = modelThinks(modelId) || (effort === "high" && modelFamily(modelId) !== "snap");
+  const plan = en
+    ? ["understand intent", "pick a format", "keep the tone friendly", "double-check the answer"]
+    : ["niyeti anla", "uygun formatı seç", "tonu samimi tut", "cevabı bir kez daha kontrol et"];
+  let reasoning: string | undefined;
+  if (thinks) {
+    if (effort === "low") {
+      reasoning = thought;
+    } else if (effort === "medium") {
+      reasoning = `${thought}\n\n${en ? "Plan" : "Plan"}: ${plan.map((x, i) => `${i + 1}) ${x}`).join(", ")}.`;
+    } else {
+      reasoning = `${thought}\n\n${plan.map((x, i) => `${i + 1}. ${x[0].toUpperCase()}${x.slice(1)}`).join("\n")}\n\n${
         en
-          ? "Plan: 1) understand intent, 2) pick a format, 3) keep the tone friendly, 4) double-check the answer."
-          : "Plan: 1) niyeti anla, 2) uygun formatı seç, 3) tonu samimi tut, 4) cevabı bir kez daha kontrol et."
-      }`
-    : undefined;
+          ? "Verification: re-reading the draft, checking edge cases, tightening the wording."
+          : "Doğrulama: taslağı yeniden okuyorum, uç durumları kontrol ediyorum, ifadeyi sadeleştiriyorum."
+      }`;
+    }
+  }
 
   return { reasoning, content };
 }

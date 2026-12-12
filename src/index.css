@@ -2,32 +2,6 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-:root {
-  --c-bg: #ffffff;
-  --c-side: #f7f7f7;
-  --c-surface: #f3f3f3;
-  --c-hover: #ebebeb;
-  --c-line: #e6e6e6;
-  --c-fg: #0d0d0d;
-  --c-muted: #777777;
-  --c-ink: #0d0d0d;
-  --c-ink-fg: #ffffff;
-  color-scheme: light;
-}
-
-.dark {
-  --c-bg: #181818;
-  --c-side: #1f1f1f;
-  --c-surface: #272727;
-  --c-hover: #303030;
-  --c-line: #333333;
-  --c-fg: #f2f2f2;
-  --c-muted: #9a9a9a;
-  --c-ink: #f2f2f2;
-  --c-ink-fg: #141414;
-  color-scheme: dark;
-}
-
 @theme inline {
   --color-bg: var(--c-bg);
   --color-side: var(--c-side);
@@ -38,8 +12,42 @@
   --color-muted: var(--c-muted);
   --color-ink: var(--c-ink);
   --color-ink-fg: var(--c-ink-fg);
+  --color-panel: var(--c-panel);
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --ease-smooth: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root {
+  --c-bg: #ffffff;
+  --c-side: #f7f7f7;
+  --c-surface: #f4f4f4;
+  --c-hover: #ececec;
+  --c-line: #e5e5e5;
+  --c-panel: #ffffff;
+  --c-fg: #0d0d0d;
+  --c-muted: #737373;
+  --c-ink: #0d0d0d;
+  --c-ink-fg: #ffffff;
+  --c-shadow: 0 12px 40px -8px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.06);
+  color-scheme: light;
+}
+
+/* Siyah-beyaz, ama gözü yormayan: saf siyah yerine yumuşak antrasit */
+.dark {
+  --c-bg: #212121;
+  --c-side: #181818;
+  --c-surface: #2c2c2c;
+  --c-hover: #383838;
+  --c-line: #3d3d3d;
+  --c-panel: #2b2b2b;
+  --c-fg: #f2f2f2;
+  --c-muted: #a3a3a3;
+  --c-ink: #f2f2f2;
+  --c-ink-fg: #171717;
+  --c-shadow: 0 16px 48px -8px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.3);
+  color-scheme: dark;
 }
 
 html,
@@ -77,7 +85,7 @@ button:disabled {
 @keyframes fade-up {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(12px);
   }
   to {
     opacity: 1;
@@ -85,14 +93,67 @@ button:disabled {
   }
 }
 
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
 @keyframes pop {
   from {
     opacity: 0;
-    transform: scale(0.97) translateY(4px);
+    transform: scale(0.95) translateY(10px);
   }
   to {
     opacity: 1;
     transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes pop-out {
+  from {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.97) translateY(6px);
+  }
+}
+
+@keyframes msg-user {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes blur-in {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0);
   }
 }
 
@@ -119,11 +180,31 @@ button:disabled {
 }
 
 .animate-fade-up {
-  animation: fade-up 0.35s ease both;
+  animation: fade-up 0.55s var(--ease-out-soft) both;
+}
+
+.animate-fade-in {
+  animation: fade-in 0.25s ease both;
+}
+
+.animate-fade-out {
+  animation: fade-out 0.18s ease both;
 }
 
 .animate-pop {
-  animation: pop 0.16s ease both;
+  animation: pop 0.28s var(--ease-out-soft) both;
+}
+
+.animate-pop-out {
+  animation: pop-out 0.18s ease both;
+}
+
+.animate-msg-user {
+  animation: msg-user 0.35s var(--ease-out-soft) both;
+}
+
+.animate-blur-in {
+  animation: blur-in 0.5s var(--ease-out-soft) both;
 }
 
 .shimmer-text {
@@ -154,4 +235,14 @@ button:disabled {
   background: var(--c-fg);
   vertical-align: middle;
   animation: bounce-dot 1s infinite ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

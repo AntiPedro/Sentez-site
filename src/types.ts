@@ -33,6 +33,8 @@ export type ApiModel = {
   type?: string;
 };
 
+export type Effort = "low" | "medium" | "high";
+
 export type ThemeMode = "light" | "dark" | "system";
 
 export type Settings = {

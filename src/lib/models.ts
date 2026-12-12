@@ -25,10 +25,13 @@ export function isImageModel(m?: ApiModel | null) {
   return !!m && (m.type === "image" || m.id.startsWith("foto"));
 }
 
+/** "sentez-wave-1" -> "Wave 1", "fotosentez-1" -> "Foto 1" (marka öneki olmadan). */
 export function prettyName(id: string) {
-  if (id.startsWith("fotosentez")) return id.replace("fotosentez", "FotoSentez").replace(/-/g, " ");
   return id
+    .replace(/^sentez-/, "")
+    .replace(/^fotosentez/, "foto")
     .split("-")
+    .filter(Boolean)
     .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
     .join(" ");
 }
@@ -39,21 +42,6 @@ export function modelFamily(id: string): "flow" | "wave" | "snap" | "foto" | "ot
   if (id.includes("snap")) return "snap";
   if (id.startsWith("foto")) return "foto";
   return "other";
-}
-
-export function modelDescription(id: string) {
-  switch (modelFamily(id)) {
-    case "flow":
-      return "Dengeli ve akıcı, günlük kullanım için";
-    case "wave":
-      return "Derin düşünür, adım adım muhakeme";
-    case "snap":
-      return "Çok hızlı, kısa ve net yanıtlar";
-    case "foto":
-      return "Yazdığından görsel üretir";
-    default:
-      return "Sentez modeli";
-  }
 }
 
 export function modelThinks(id: string) {

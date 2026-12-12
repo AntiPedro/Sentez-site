@@ -80,7 +80,7 @@ function Item({
   return (
     <div
       className={cn(
-        "group relative flex items-center rounded-2xl transition",
+        "group relative flex items-center rounded-2xl transition-colors duration-150",
         active ? "bg-hover" : "hover:bg-surface",
       )}
     >
@@ -147,17 +147,25 @@ export function Sidebar({ open, convs, activeId, onNew, onSelect, onSearch, onDe
       <div
         onClick={onClose}
         className={cn(
-          "fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px] transition md:hidden",
+          "fixed inset-0 z-40 bg-black/35 backdrop-blur-[2px] transition-opacity duration-300 ease-smooth md:hidden",
           open ? "opacity-100" : "pointer-events-none opacity-0",
         )}
       />
       <aside
         aria-hidden={!open}
+        inert={!open}
         className={cn(
-          "fixed inset-y-0 left-0 z-50 flex w-72 shrink-0 flex-col bg-side transition-all duration-300 md:static md:z-auto",
-          open ? "translate-x-0 md:ml-0" : "-translate-x-full md:-ml-72",
+          "fixed inset-y-0 left-0 z-50 shrink-0 overflow-hidden bg-side will-change-[width,translate] md:static md:z-auto",
+          "transition-[width,translate] duration-[380ms] ease-smooth",
+          open ? "w-72 translate-x-0 shadow-2xl md:shadow-none" : "w-72 -translate-x-full md:w-0 md:translate-x-0",
         )}
       >
+       <div
+        className={cn(
+          "flex h-full w-72 flex-col transition-[opacity,translate] duration-300 ease-smooth",
+          open ? "translate-x-0 opacity-100 delay-75" : "opacity-100 md:-translate-x-4 md:opacity-0",
+        )}
+       >
         <div className="flex items-center gap-2.5 px-5 pb-3 pt-5">
           <Logo />
           <span className="text-xl font-semibold tracking-tight">Sentez</span>
@@ -210,6 +218,7 @@ export function Sidebar({ open, convs, activeId, onNew, onSelect, onSearch, onDe
             ))
           )}
         </div>
+       </div>
       </aside>
     </>
   );

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, Moon, PanelLeft, Settings as SettingsIcon, Sun } from "lucide-react";
-import type { Settings } from "./types";
+import type { Effort, Settings } from "./types";
 import { loadJSON, saveJSON } from "./lib/utils";
 import { useModels } from "./lib/useModels";
 import { useChat } from "./lib/useChat";
@@ -33,11 +33,12 @@ export default function App() {
     ...loadJSON<Partial<Settings>>("sentez:settings", {}),
   }));
   const [selected, setSelected] = useState<string>(() => loadJSON("sentez:model", "sentez-flow-1"));
+  const [effort, setEffort] = useState<Effort>(() => loadJSON<Effort>("sentez:effort", "medium"));
   const [sidebarOpen, setSidebarOpen] = useState(() => typeof window !== "undefined" && window.innerWidth >= 768);
   const [searchOpen, setSearchOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  const { models, status, refresh } = useModels();
+  const { models, status } = useModels();
 
   const modelId = useMemo(() => {
     if (models.some((m) => m.id === selected)) return selected;
@@ -45,12 +46,26 @@ export default function App() {
   }, [models, selected]);
   const isImage = isImageModel(models.find((m) => m.id === modelId));
 
-  const chat = useChat({ settings, modelId, isImage });
+  const chat = useChat({ settings, modelId, isImage, effort });
+
+  // Görsel modundan çıkınca dönülecek son metin modeli
+  const lastTextModel = useRef<string>("");
+  if (!isImage && modelId) lastTextModel.current = modelId;
+  const imageModel = models.find((m) => isImageModel(m));
+  const setImageMode = (on: boolean) => {
+    if (on) {
+      if (imageModel) setSelected(imageModel.id);
+    } else {
+      const back = models.find((m) => m.id === lastTextModel.current) ?? models.find((m) => !isImageModel(m));
+      if (back) setSelected(back.id);
+    }
+  };
   const { active, streaming } = chat;
 
   // Ayarları kaydet
   useEffect(() => saveJSON("sentez:settings", settings), [settings]);
   useEffect(() => saveJSON("sentez:model", selected), [selected]);
+  useEffect(() => saveJSON("sentez:effort", effort), [effort]);
 
   // Tema
   useLayoutEffect(() => {
@@ -129,8 +144,11 @@ export default function App() {
       models={models}
       selected={modelId}
       onSelect={setSelected}
-      status={status}
-      onRefresh={refresh}
+      effort={effort}
+      onEffort={setEffort}
+      canGenerateImage={!!imageModel}
+      onImageMode={setImageMode}
+      onOpenSettings={() => setSettingsOpen(true)}
     />
   );
 
@@ -168,12 +186,12 @@ export default function App() {
               onClick={() => setSidebarOpen((o) => !o)}
               aria-label="Kenar çubuğunu aç/kapat"
               title="Kenar çubuğu"
-              className="flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-surface"
+              className="flex h-10 w-10 items-center justify-center rounded-full transition-colors duration-150 hover:bg-surface"
             >
               <PanelLeft size={19} />
             </button>
             {!sidebarOpen && (
-              <div className="flex items-center gap-2 max-sm:hidden">
+              <div className="animate-fade-in flex items-center gap-2 max-sm:hidden">
                 <Logo size={24} />
                 <span className="text-base font-semibold tracking-tight">Sentez</span>
               </div>
@@ -185,15 +203,15 @@ export default function App() {
               onClick={() => setSettings((s) => ({ ...s, theme: dark ? "light" : "dark" }))}
               aria-label="Temayı değiştir"
               title={dark ? "Açık tema" : "Koyu tema"}
-              className="flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-surface"
+              className="flex h-10 w-10 items-center justify-center rounded-full transition-colors duration-150 hover:bg-surface"
             >
-              {dark ? <Sun size={18} /> : <Moon size={18} />}
+              <span key={dark ? "sun" : "moon"} className="animate-pop flex">{dark ? <Sun size={18} /> : <Moon size={18} />}</span>
             </button>
             <button
               onClick={() => setSettingsOpen(true)}
               aria-label="Ayarlar"
               title="Ayarlar"
-              className="flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-surface"
+              className="flex h-10 w-10 items-center justify-center rounded-full transition-colors duration-150 hover:bg-surface"
             >
               <SettingsIcon size={18} />
             </button>
@@ -202,8 +220,8 @@ export default function App() {
 
         {empty ? (
           <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-4 pb-16">
-            <div className="animate-fade-up w-full max-w-3xl">
-              <div className="mb-8 flex flex-col items-center text-center">
+            <div className="w-full max-w-3xl">
+              <div className="animate-fade-up mb-8 flex flex-col items-center text-center">
                 <Logo size={52} />
                 <h1 className="mt-5 text-3xl font-semibold tracking-tight sm:text-4xl">
                   {name ? `Merhaba, ${name}` : "Merhaba"}
@@ -214,13 +232,14 @@ export default function App() {
                     : "Bugün sana nasıl yardımcı olabilirim?"}
                 </p>
               </div>
-              {composer}
+              <div className="animate-fade-up [animation-delay:90ms]">{composer}</div>
               <div className="mt-5 flex flex-wrap justify-center gap-2">
-                {suggestions.map((s) => (
+                {suggestions.map((s, i) => (
                   <button
                     key={s}
+                    style={{ animationDelay: `${180 + i * 60}ms` }}
                     onClick={() => handleSend(s, [])}
-                    className="rounded-full border border-line px-4 py-2 text-sm text-muted transition hover:bg-surface hover:text-fg"
+                    className="animate-fade-up rounded-full border border-line px-4 py-2 text-sm text-muted transition-colors duration-150 hover:bg-surface hover:text-fg"
                   >
                     {s}
                   </button>

@@ -3,7 +3,6 @@ import { Check, ChevronsUpDown, Copy, Download, FileText, Lightbulb, Pencil, Ref
 import type { Message } from "../types";
 import { Markdown } from "./Markdown";
 import { copyText, downloadFile, formatSize } from "../lib/utils";
-import { prettyName } from "../lib/models";
 import { cn } from "../utils/cn";
 
 type Props = {
@@ -32,7 +31,7 @@ function ActionBtn({
       disabled={disabled}
       aria-label={label}
       title={label}
-      className="flex h-8 w-8 items-center justify-center rounded-full text-muted transition hover:bg-surface hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent"
+      className="flex h-8 w-8 items-center justify-center rounded-full text-muted transition-colors duration-150 hover:bg-surface hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent"
     >
       {children}
     </button>
@@ -64,19 +63,26 @@ function Reasoning({ text, streaming, defaultOpen }: { text: string; streaming: 
       <button
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm transition hover:bg-surface"
+        className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-sm transition-colors duration-150 hover:bg-surface"
       >
         <Lightbulb size={15} className="text-muted" />
         <span className={cn("flex-1 font-medium", streaming ? "shimmer-text" : "text-muted")}>
           {streaming ? "Düşünüyor…" : "Muhakeme"}
         </span>
-        <ChevronsUpDown size={15} className="text-muted" />
+        <ChevronsUpDown size={15} className={cn("text-muted transition-transform duration-300 ease-smooth", open && "rotate-180")} />
       </button>
-      {open && (
-        <div className="whitespace-pre-wrap border-t border-line bg-side px-4 py-3 text-[13px] leading-6 text-muted">
-          {text || "…"}
+      <div
+        className={cn(
+          "grid transition-[grid-template-rows] duration-300 ease-smooth",
+          open ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+        )}
+      >
+        <div className="overflow-hidden">
+          <div className="whitespace-pre-wrap border-t border-line bg-side px-4 py-3 text-[13px] leading-6 text-muted">
+            {text || "…"}
+          </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }
@@ -87,7 +93,7 @@ export function MessageItem({ message: m, busy, reasoningOpen, onEdit, onDelete,
 
   if (m.role === "user") {
     return (
-      <div className="group animate-fade-up flex flex-col items-end gap-1.5">
+      <div className="group animate-msg-user flex flex-col items-end gap-1.5">
         {m.attachments && m.attachments.length > 0 && (
           <div className="flex max-w-[85%] flex-wrap justify-end gap-2">
             {m.attachments.map((a) =>
@@ -178,7 +184,7 @@ export function MessageItem({ message: m, busy, reasoningOpen, onEdit, onDelete,
   const waiting = streaming && !m.content && !m.reasoning;
 
   return (
-    <div className="group animate-fade-up">
+    <div className="group animate-blur-in">
       {m.reasoning !== undefined && (m.reasoning || streaming) && (
         <Reasoning text={m.reasoning} streaming={reasoningStreaming} defaultOpen={reasoningOpen || reasoningStreaming} />
       )}
@@ -221,7 +227,6 @@ export function MessageItem({ message: m, busy, reasoningOpen, onEdit, onDelete,
           <ActionBtn label="Sil" onClick={() => onDelete(m.id)}>
             <Trash2 size={15} />
           </ActionBtn>
-          {m.model && <span className="ml-2 rounded-full bg-surface px-2.5 py-0.5 text-[11px] text-muted">{prettyName(m.model)}</span>}
         </div>
       )}
     </div>

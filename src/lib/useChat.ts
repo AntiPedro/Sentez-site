@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Attachment, Conversation, Message, Settings } from "../types";
+import type { Attachment, Conversation, Effort, Message, Settings } from "../types";
 import { loadJSON, saveJSON, uid } from "./utils";
 import { buildReply } from "./mock";
 
@@ -25,6 +25,7 @@ export function useChat(opts: {
   settings: Settings;
   modelId: string;
   isImage: boolean;
+  effort: Effort;
 }) {
   const [convs, setConvs] = useState<Conversation[]>(loadConvs);
   const [activeId, setActiveId] = useState<string | null>(() => {
@@ -66,8 +67,8 @@ export function useChat(opts: {
   const runAssistant = useCallback(
     (convId: string, prompt: string, attachments: Attachment[]) => {
       cancelRef.current?.();
-      const { modelId, isImage, settings } = optsRef.current;
-      const reply = buildReply({ prompt, attachments, modelId, isImage, userName: settings.userName });
+      const { modelId, isImage, settings, effort } = optsRef.current;
+      const reply = buildReply({ prompt, attachments, modelId, isImage, userName: settings.userName, effort });
       const msgId = uid();
       const msg: Message = {
         id: msgId,
@@ -131,7 +132,8 @@ export function useChat(opts: {
         }
       };
 
-      timer = setTimeout(tick, (reply.reasoning ? 450 : 700) * factor);
+      const startDelay = (reply.reasoning ? 450 : 700) * (isImage ? 1 : { low: 0.6, medium: 1, high: 1.6 }[effort]);
+      timer = setTimeout(tick, startDelay * factor);
     },
     [patchMessage],
   );
