@@ -1,0 +1,280 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Attachment, Conversation, Message, Settings } from "../types";
+import { loadJSON, saveJSON, uid } from "./utils";
+import { buildReply } from "./mock";
+
+const KEY = "sentez:conversations";
+const ACTIVE_KEY = "sentez:active";
+
+function loadConvs(): Conversation[] {
+  const list = loadJSON<Conversation[]>(KEY, []);
+  if (!Array.isArray(list)) return [];
+  return list.map((c) => ({
+    ...c,
+    messages: (c.messages ?? []).map((m) =>
+      m.status === "streaming" ? { ...m, status: "stopped" as const } : m,
+    ),
+  }));
+}
+
+const SPEED = { slow: 1.7, normal: 1, fast: 0.45 } as const;
+
+type Streaming = { convId: string; msgId: string } | null;
+
+export function useChat(opts: {
+  settings: Settings;
+  modelId: string;
+  isImage: boolean;
+}) {
+  const [convs, setConvs] = useState<Conversation[]>(loadConvs);
+  const [activeId, setActiveId] = useState<string | null>(() => {
+    const id = loadJSON<string | null>(ACTIVE_KEY, null);
+    return id;
+  });
+  const [streaming, setStreaming] = useState<Streaming>(null);
+  const cancelRef = useRef<(() => void) | null>(null);
+  const optsRef = useRef(opts);
+  optsRef.current = opts;
+
+  // Aktif sohbet silinmişse boş ekrana dön
+  const active = useMemo(() => convs.find((c) => c.id === activeId) ?? null, [convs, activeId]);
+
+  // Kalıcı kayıt (debounce)
+  useEffect(() => {
+    const t = setTimeout(() => saveJSON(KEY, convs), 350);
+    return () => clearTimeout(t);
+  }, [convs]);
+  useEffect(() => {
+    saveJSON(ACTIVE_KEY, activeId);
+  }, [activeId]);
+
+  const patchMessage = useCallback((convId: string, msgId: string, patch: Partial<Message>) => {
+    setConvs((prev) =>
+      prev.map((c) =>
+        c.id !== convId
+          ? c
+          : { ...c, messages: c.messages.map((m) => (m.id === msgId ? { ...m, ...patch } : m)) },
+      ),
+    );
+  }, []);
+
+  const stop = useCallback(() => {
+    cancelRef.current?.();
+  }, []);
+
+  /** Asistan yanıtını (mock) akıtarak üretir. */
+  const runAssistant = useCallback(
+    (convId: string, prompt: string, attachments: Attachment[]) => {
+      cancelRef.current?.();
+      const { modelId, isImage, settings } = optsRef.current;
+      const reply = buildReply({ prompt, attachments, modelId, isImage, userName: settings.userName });
+      const msgId = uid();
+      const msg: Message = {
+        id: msgId,
+        role: "assistant",
+        content: "",
+        reasoning: reply.reasoning ? "" : undefined,
+        model: modelId,
+        createdAt: Date.now(),
+        status: "streaming",
+      };
+      setConvs((prev) =>
+        prev.map((c) =>
+          c.id === convId ? { ...c, messages: [...c.messages, msg], updatedAt: Date.now() } : c,
+        ),
+      );
+      setStreaming({ convId, msgId });
+
+      const factor = isImage ? 0.6 : SPEED[settings.speed];
+      const rTokens = reply.reasoning?.match(/\S+\s*|\s+/g) ?? [];
+      const cTokens = reply.content.match(/\S+\s*|\s+/g) ?? [];
+      let ri = 0;
+      let ci = 0;
+      let rText = "";
+      let cText = "";
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let finished = false;
+
+      const finish = (status: "done" | "stopped") => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        patchMessage(convId, msgId, {
+          status,
+          reasoning: reply.reasoning ? rText : undefined,
+          content: cText,
+          ...(status === "done" && reply.image ? { image: reply.image } : {}),
+        });
+        setStreaming((s) => (s && s.msgId === msgId ? null : s));
+        if (cancelRef.current === cancel) cancelRef.current = null;
+      };
+
+      const cancel = () => finish("stopped");
+      cancelRef.current = cancel;
+
+      const tick = () => {
+        if (finished) return;
+        if (ri < rTokens.length) {
+          const n = 2 + Math.floor(Math.random() * 3);
+          rText += rTokens.slice(ri, ri + n).join("");
+          ri += n;
+          patchMessage(convId, msgId, { reasoning: rText });
+          timer = setTimeout(tick, 22 * factor);
+        } else if (ci < cTokens.length) {
+          const n = 1 + Math.floor(Math.random() * 3);
+          cText += cTokens.slice(ci, ci + n).join("");
+          ci += n;
+          patchMessage(convId, msgId, { content: cText });
+          timer = setTimeout(tick, 32 * factor);
+        } else {
+          finish("done");
+        }
+      };
+
+      timer = setTimeout(tick, (reply.reasoning ? 450 : 700) * factor);
+    },
+    [patchMessage],
+  );
+
+  const newChat = useCallback(() => {
+    setActiveId(null);
+  }, []);
+
+  const send = useCallback(
+    (text: string, attachments: Attachment[] = []) => {
+      const content = text.trim();
+      if (!content && attachments.length === 0) return;
+      cancelRef.current?.();
+      const userMsg: Message = {
+        id: uid(),
+        role: "user",
+        content,
+        attachments: attachments.length ? attachments : undefined,
+        createdAt: Date.now(),
+        status: "done",
+      };
+      const now = Date.now();
+      let convId = activeId && convs.some((c) => c.id === activeId) ? activeId : null;
+      if (!convId) {
+        convId = uid();
+        const title = (content || attachments[0]?.name || "Yeni sohbet").replace(/\s+/g, " ").slice(0, 48);
+        const conv: Conversation = {
+          id: convId,
+          title,
+          messages: [userMsg],
+          createdAt: now,
+          updatedAt: now,
+        };
+        setConvs((prev) => [conv, ...prev]);
+        setActiveId(convId);
+      } else {
+        const id = convId;
+        setConvs((prev) =>
+          prev.map((c) => (c.id === id ? { ...c, messages: [...c.messages, userMsg], updatedAt: now } : c)),
+        );
+      }
+      runAssistant(convId, content, attachments);
+    },
+    [activeId, convs, runAssistant],
+  );
+
+  /** Bir asistan mesajını yeniden üretir. */
+  const regenerate = useCallback(
+    (msgId: string) => {
+      if (!active) return;
+      const idx = active.messages.findIndex((m) => m.id === msgId);
+      if (idx < 1) return;
+      let u = idx - 1;
+      while (u >= 0 && active.messages[u].role !== "user") u--;
+      if (u < 0) return;
+      const userMsg = active.messages[u];
+      cancelRef.current?.();
+      const convId = active.id;
+      setConvs((prev) =>
+        prev.map((c) => (c.id === convId ? { ...c, messages: c.messages.slice(0, u + 1) } : c)),
+      );
+      runAssistant(convId, userMsg.content, userMsg.attachments ?? []);
+    },
+    [active, runAssistant],
+  );
+
+  /** Kullanıcı mesajını düzenleyip bu noktadan yeniden gönderir. */
+  const editAndResend = useCallback(
+    (msgId: string, text: string) => {
+      if (!active) return;
+      const idx = active.messages.findIndex((m) => m.id === msgId);
+      if (idx < 0) return;
+      const content = text.trim();
+      if (!content) return;
+      cancelRef.current?.();
+      const convId = active.id;
+      const original = active.messages[idx];
+      setConvs((prev) =>
+        prev.map((c) =>
+          c.id === convId
+            ? {
+                ...c,
+                title: idx === 0 ? content.slice(0, 48) : c.title,
+                messages: [...c.messages.slice(0, idx), { ...original, content }],
+                updatedAt: Date.now(),
+              }
+            : c,
+        ),
+      );
+      runAssistant(convId, content, original.attachments ?? []);
+    },
+    [active, runAssistant],
+  );
+
+  const deleteMessage = useCallback(
+    (msgId: string) => {
+      if (!active) return;
+      if (streaming?.msgId === msgId) cancelRef.current?.();
+      const convId = active.id;
+      setConvs((prev) =>
+        prev.map((c) => (c.id === convId ? { ...c, messages: c.messages.filter((m) => m.id !== msgId) } : c)),
+      );
+    },
+    [active, streaming],
+  );
+
+  const deleteConversation = useCallback(
+    (id: string) => {
+      if (streaming?.convId === id) cancelRef.current?.();
+      setConvs((prev) => prev.filter((c) => c.id !== id));
+      setActiveId((cur) => (cur === id ? null : cur));
+    },
+    [streaming],
+  );
+
+  const renameConversation = useCallback((id: string, title: string) => {
+    const t = title.trim();
+    if (!t) return;
+    setConvs((prev) => prev.map((c) => (c.id === id ? { ...c, title: t.slice(0, 80) } : c)));
+  }, []);
+
+  const clearAll = useCallback(() => {
+    cancelRef.current?.();
+    setConvs([]);
+    setActiveId(null);
+  }, []);
+
+  const selectConversation = useCallback((id: string) => setActiveId(id), []);
+
+  return {
+    convs,
+    active,
+    activeId: active?.id ?? null,
+    streaming,
+    send,
+    stop,
+    newChat,
+    regenerate,
+    editAndResend,
+    deleteMessage,
+    deleteConversation,
+    renameConversation,
+    clearAll,
+    selectConversation,
+  };
+}

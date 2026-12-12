@@ -1,0 +1,295 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ArrowDown, Moon, PanelLeft, Settings as SettingsIcon, Sun } from "lucide-react";
+import type { Settings } from "./types";
+import { loadJSON, saveJSON } from "./lib/utils";
+import { useModels } from "./lib/useModels";
+import { useChat } from "./lib/useChat";
+import { isImageModel, prettyName } from "./lib/models";
+import { Sidebar, Logo } from "./components/Sidebar";
+import { Composer } from "./components/Composer";
+import { MessageItem } from "./components/MessageItem";
+import { SearchModal } from "./components/SearchModal";
+import { SettingsModal } from "./components/SettingsModal";
+import { cn } from "./utils/cn";
+
+const DEFAULT_SETTINGS: Settings = { theme: "light", userName: "", speed: "normal", reasoningOpen: false };
+
+const TEXT_SUGGESTIONS = [
+  "Merhaba, kimsin sen?",
+  "Python ile fibonacci fonksiyonu yaz",
+  "Öğrenmek için en iyi yöntemler neler?",
+  "React ile bir sayaç bileşeni yap",
+];
+const IMAGE_SUGGESTIONS = [
+  "Sakin bir göl kenarında gün batımı",
+  "Minimalist siyah beyaz dağ manzarası",
+  "Pastel renklerde soyut dalgalar",
+  "Yağmurlu bir şehirde neon ışıklar",
+];
+
+export default function App() {
+  const [settings, setSettings] = useState<Settings>(() => ({
+    ...DEFAULT_SETTINGS,
+    ...loadJSON<Partial<Settings>>("sentez:settings", {}),
+  }));
+  const [selected, setSelected] = useState<string>(() => loadJSON("sentez:model", "sentez-flow-1"));
+  const [sidebarOpen, setSidebarOpen] = useState(() => typeof window !== "undefined" && window.innerWidth >= 768);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const { models, status, refresh } = useModels();
+
+  const modelId = useMemo(() => {
+    if (models.some((m) => m.id === selected)) return selected;
+    return (models.find((m) => !isImageModel(m)) ?? models[0])?.id ?? selected;
+  }, [models, selected]);
+  const isImage = isImageModel(models.find((m) => m.id === modelId));
+
+  const chat = useChat({ settings, modelId, isImage });
+  const { active, streaming } = chat;
+
+  // Ayarları kaydet
+  useEffect(() => saveJSON("sentez:settings", settings), [settings]);
+  useEffect(() => saveJSON("sentez:model", selected), [selected]);
+
+  // Tema
+  useLayoutEffect(() => {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => {
+      const dark = settings.theme === "dark" || (settings.theme === "system" && mq.matches);
+      document.documentElement.classList.toggle("dark", dark);
+    };
+    apply();
+    if (settings.theme === "system") {
+      mq.addEventListener("change", apply);
+      return () => mq.removeEventListener("change", apply);
+    }
+  }, [settings.theme]);
+
+  useEffect(() => {
+    document.title = active ? `${active.title} · Sentez` : "Sentez — Yapay zeka sohbeti";
+  }, [active]);
+
+  // Kısayol: Ctrl/Cmd + K
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen((o) => !o);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const isMobile = () => window.innerWidth < 768;
+
+  // Kaydırma
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const stickRef = useRef(true);
+  const [showJump, setShowJump] = useState(false);
+
+  const scrollToBottom = useCallback((smooth = false) => {
+    const el = scrollRef.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (stickRef.current) scrollToBottom();
+  }, [active?.messages, scrollToBottom]);
+
+  useLayoutEffect(() => {
+    stickRef.current = true;
+    setShowJump(false);
+    scrollToBottom();
+  }, [chat.activeId, scrollToBottom]);
+
+  const onScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    stickRef.current = near;
+    setShowJump(!near);
+  };
+
+  const handleSend = (text: string, atts: Parameters<typeof chat.send>[1]) => {
+    stickRef.current = true;
+    chat.send(text, atts);
+  };
+
+  const dark = settings.theme === "dark" || (settings.theme === "system" && typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+
+  const composer = (
+    <Composer
+      key={chat.activeId ?? "new"}
+      onSend={handleSend}
+      onStop={chat.stop}
+      streaming={!!streaming}
+      isImage={isImage}
+      models={models}
+      selected={modelId}
+      onSelect={setSelected}
+      status={status}
+      onRefresh={refresh}
+    />
+  );
+
+  const empty = !active || active.messages.length === 0;
+  const suggestions = isImage ? IMAGE_SUGGESTIONS : TEXT_SUGGESTIONS;
+  const name = settings.userName.trim();
+
+  return (
+    <div className="flex h-full overflow-hidden bg-bg text-fg">
+      <Sidebar
+        open={sidebarOpen}
+        convs={chat.convs}
+        activeId={chat.activeId}
+        onNew={() => {
+          chat.newChat();
+          if (isMobile()) setSidebarOpen(false);
+        }}
+        onSelect={(id) => {
+          chat.selectConversation(id);
+          if (isMobile()) setSidebarOpen(false);
+        }}
+        onSearch={() => {
+          setSearchOpen(true);
+          if (isMobile()) setSidebarOpen(false);
+        }}
+        onDelete={chat.deleteConversation}
+        onRename={chat.renameConversation}
+        onClose={() => setSidebarOpen(false)}
+      />
+
+      <main className="relative flex min-w-0 flex-1 flex-col">
+        <header className="flex h-16 shrink-0 items-center justify-between px-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              onClick={() => setSidebarOpen((o) => !o)}
+              aria-label="Kenar çubuğunu aç/kapat"
+              title="Kenar çubuğu"
+              className="flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-surface"
+            >
+              <PanelLeft size={19} />
+            </button>
+            {!sidebarOpen && (
+              <div className="flex items-center gap-2 max-sm:hidden">
+                <Logo size={24} />
+                <span className="text-base font-semibold tracking-tight">Sentez</span>
+              </div>
+            )}
+            {active && <span className="truncate text-sm text-muted max-md:hidden">{active.title}</span>}
+          </div>
+          <div className="flex items-center gap-1">
+            <button
+              onClick={() => setSettings((s) => ({ ...s, theme: dark ? "light" : "dark" }))}
+              aria-label="Temayı değiştir"
+              title={dark ? "Açık tema" : "Koyu tema"}
+              className="flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-surface"
+            >
+              {dark ? <Sun size={18} /> : <Moon size={18} />}
+            </button>
+            <button
+              onClick={() => setSettingsOpen(true)}
+              aria-label="Ayarlar"
+              title="Ayarlar"
+              className="flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-surface"
+            >
+              <SettingsIcon size={18} />
+            </button>
+          </div>
+        </header>
+
+        {empty ? (
+          <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-4 pb-16">
+            <div className="animate-fade-up w-full max-w-3xl">
+              <div className="mb-8 flex flex-col items-center text-center">
+                <Logo size={52} />
+                <h1 className="mt-5 text-3xl font-semibold tracking-tight sm:text-4xl">
+                  {name ? `Merhaba, ${name}` : "Merhaba"}
+                </h1>
+                <p className="mt-2 text-muted">
+                  {isImage
+                    ? `${prettyName(modelId)} ile hayal ettiğin görseli anlat.`
+                    : "Bugün sana nasıl yardımcı olabilirim?"}
+                </p>
+              </div>
+              {composer}
+              <div className="mt-5 flex flex-wrap justify-center gap-2">
+                {suggestions.map((s) => (
+                  <button
+                    key={s}
+                    onClick={() => handleSend(s, [])}
+                    className="rounded-full border border-line px-4 py-2 text-sm text-muted transition hover:bg-surface hover:text-fg"
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
+              <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 pb-10 pt-4 sm:px-6">
+                {active!.messages.map((m) => (
+                  <MessageItem
+                    key={m.id}
+                    message={m}
+                    busy={!!streaming}
+                    reasoningOpen={settings.reasoningOpen}
+                    onEdit={chat.editAndResend}
+                    onDelete={chat.deleteMessage}
+                    onRegenerate={chat.regenerate}
+                  />
+                ))}
+              </div>
+            </div>
+            <div className="relative shrink-0 px-4 pb-4 sm:px-6">
+              <div className="pointer-events-none absolute inset-x-0 -top-10 h-10 bg-gradient-to-t from-bg to-transparent" />
+              <button
+                onClick={() => {
+                  stickRef.current = true;
+                  scrollToBottom(true);
+                }}
+                aria-label="En alta in"
+                className={cn(
+                  "absolute -top-14 left-1/2 flex h-9 w-9 -translate-x-1/2 items-center justify-center rounded-full border border-line bg-bg shadow-lg transition",
+                  showJump ? "opacity-100" : "pointer-events-none opacity-0",
+                )}
+              >
+                <ArrowDown size={16} />
+              </button>
+              <div className="mx-auto w-full max-w-3xl">{composer}</div>
+              <p className="mt-2 text-center text-[11px] text-muted">
+                Sentez demo modunda sahte yanıtlar üretir. Önemli bilgileri kontrol et.
+              </p>
+            </div>
+          </>
+        )}
+      </main>
+
+      {searchOpen && (
+        <SearchModal
+          convs={chat.convs}
+          onClose={() => setSearchOpen(false)}
+          onSelect={(id) => {
+            chat.selectConversation(id);
+            setSearchOpen(false);
+          }}
+        />
+      )}
+      {settingsOpen && (
+        <SettingsModal
+          settings={settings}
+          onChange={setSettings}
+          convs={chat.convs}
+          modelCount={models.length}
+          modelStatus={status}
+          onClearAll={chat.clearAll}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
+    </div>
+  );
+}
