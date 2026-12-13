@@ -5,6 +5,7 @@ import { buildReply } from "./mock";
 import type { ErrorCode } from "./errors";
 import { ApiError, buildChatMessages, generateImage, resolveApiKey, streamChat } from "./api";
 import { modelThinks } from "./models";
+import { makeTitle, UNTITLED } from "./title";
 
 const KEY = "sentez:conversations";
 const ACTIVE_KEY = "sentez:active";
@@ -274,7 +275,7 @@ export function useChat(opts: {
       let convId = activeId && convs.some((c) => c.id === activeId) ? activeId : null;
       if (!convId) {
         convId = uid();
-        const title = (content || attachments[0]?.name || "Yeni sohbet").replace(/\s+/g, " ").slice(0, 48);
+        const title = makeTitle(content || attachments[0]?.name || "") ?? UNTITLED;
         const conv: Conversation = {
           id: convId,
           title,
@@ -287,7 +288,17 @@ export function useChat(opts: {
       } else {
         const id = convId;
         setConvs((prev) =>
-          prev.map((c) => (c.id === id ? { ...c, messages: [...c.messages, userMsg], updatedAt: now } : c)),
+          prev.map((c) =>
+            c.id === id
+              ? {
+                  ...c,
+                  // Konu belli olunca başlığı güncelle; elle verilen adlara dokunma.
+                  title: c.title === UNTITLED ? (makeTitle(content) ?? UNTITLED) : c.title,
+                  messages: [...c.messages, userMsg],
+                  updatedAt: now,
+                }
+              : c,
+          ),
         );
       }
       const prior = convs.find((c) => c.id === convId)?.messages ?? [];
@@ -331,7 +342,7 @@ export function useChat(opts: {
           c.id === convId
             ? {
                 ...c,
-                title: idx === 0 ? content.slice(0, 48) : c.title,
+                title: idx === 0 ? (makeTitle(content) ?? UNTITLED) : c.title,
                 messages: [...c.messages.slice(0, idx), { ...original, content }],
                 updatedAt: Date.now(),
               }

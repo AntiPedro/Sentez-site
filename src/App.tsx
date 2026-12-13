@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, PanelLeft, Settings as SettingsIcon } from "lucide-react";
+import { ArrowDown, BookOpen, Code2, Image as ImageIcon, MessageCircle, PanelLeft, Settings as SettingsIcon, SquareCode } from "lucide-react";
 import type { Effort, Settings } from "./types";
-import { loadJSON, saveJSON } from "./lib/utils";
+import { greeting, loadJSON, saveJSON } from "./lib/utils";
 import { useModels } from "./lib/useModels";
 import { useChat } from "./lib/useChat";
 import { isImageModel, prettyName } from "./lib/models";
@@ -32,6 +32,7 @@ const TEXT_SUGGESTIONS = [
   "Öğrenmek için en iyi yöntemler neler?",
   "React ile bir sayaç bileşeni yap",
 ];
+const TEXT_ICONS = [MessageCircle, Code2, BookOpen, SquareCode];
 const IMAGE_SUGGESTIONS = [
   "Sakin bir göl kenarında gün batımı",
   "Minimalist siyah beyaz dağ manzarası",
@@ -180,6 +181,11 @@ export default function App() {
   return (
     <div className="flex h-full overflow-hidden bg-bg text-fg">
       <Sidebar
+        userName={settings.userName.trim()}
+        onSettings={() => {
+          openSettings();
+          if (isMobile()) setSidebarOpen(false);
+        }}
         open={sidebarOpen}
         convs={chat.convs}
         activeId={chat.activeId}
@@ -219,7 +225,7 @@ export default function App() {
             )}
             {active && <span className="truncate text-sm text-muted max-md:hidden">{active.title}</span>}
           </div>
-          <div className="flex items-center gap-1">
+          {!sidebarOpen && (
             <button
               onClick={() => openSettings()}
               aria-label="Ayarlar"
@@ -228,7 +234,7 @@ export default function App() {
             >
               <SettingsIcon size={18} />
             </button>
-          </div>
+          )}
         </header>
 
         {empty ? (
@@ -237,7 +243,7 @@ export default function App() {
               <div className="animate-fade-up mb-8 flex flex-col items-center text-center">
                 <Logo size={52} />
                 <h1 className="mt-5 text-3xl font-semibold tracking-tight sm:text-4xl">
-                  {name ? `Merhaba, ${name}` : "Merhaba"}
+                  {name ? `${greeting()}, ${name}` : greeting()}
                 </h1>
                 <p className="mt-2 text-muted">
                   {isImage
@@ -246,17 +252,21 @@ export default function App() {
                 </p>
               </div>
               <div className="animate-fade-up [animation-delay:90ms]">{composer}</div>
-              <div className="mt-5 flex flex-wrap justify-center gap-2">
-                {suggestions.map((s, i) => (
-                  <button
-                    key={s}
-                    style={{ animationDelay: `${180 + i * 60}ms` }}
-                    onClick={() => handleSend(s, [])}
-                    className="animate-fade-up rounded-full border border-line px-4 py-2 text-sm text-muted transition-colors duration-150 hover:bg-surface hover:text-fg"
-                  >
-                    {s}
-                  </button>
-                ))}
+              <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {suggestions.map((s, i) => {
+                  const Icon = isImage ? ImageIcon : TEXT_ICONS[i];
+                  return (
+                    <button
+                      key={s}
+                      style={{ animationDelay: `${180 + i * 60}ms` }}
+                      onClick={() => handleSend(s, [])}
+                      className="animate-fade-up flex items-center gap-3 rounded-2xl border border-line px-4 py-3 text-left text-sm transition-colors duration-150 hover:bg-surface"
+                    >
+                      <Icon size={16} className="shrink-0 text-muted" />
+                      {s}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>

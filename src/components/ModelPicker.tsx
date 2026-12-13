@@ -5,10 +5,10 @@ import { isImageModel, prettyName } from "../lib/models";
 import { Popover } from "./Popover";
 import { cn } from "../utils/cn";
 
-export const EFFORTS: { value: Effort; label: string; badge?: string }[] = [
-  { value: "low", label: "Düşük" },
-  { value: "medium", label: "Orta", badge: "Önerilen" },
-  { value: "high", label: "Yüksek" },
+export const EFFORTS: { value: Effort; label: string; hint: string; badge?: string }[] = [
+  { value: "low", label: "Düşük", hint: "Hızlı yanıt, basit sorular için" },
+  { value: "medium", label: "Orta", hint: "Hız ve ayrıntı dengeli", badge: "Önerilen" },
+  { value: "high", label: "Yüksek", hint: "Zor sorular için, daha yavaş" },
 ];
 
 type Props = {
@@ -77,7 +77,7 @@ export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Pr
   const effortList = (
     <>
       <p className="px-3 pb-1.5 pt-1.5 text-[13px] leading-snug text-muted">
-        Yüksek çaba daha kapsamlı yanıtlar verir, ancak daha uzun sürer ve limitlerinizi daha hızlı tüketir.
+        Yüksek seviye daha kapsamlı yanıtlar verir, ancak daha uzun sürer ve limitlerinizi daha hızlı tüketir.
       </p>
       {EFFORTS.map((e) => {
         const active = effort === e.value;
@@ -90,11 +90,14 @@ export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Pr
             }}
             className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors duration-150 hover:bg-hover"
           >
-            <span className="flex items-center gap-2">
-              <span className={cn(active && "font-medium")}>{e.label}</span>
-              {e.badge && (
-                <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-muted">{e.badge}</span>
-              )}
+            <span>
+              <span className="flex items-center gap-2">
+                <span className={cn(active && "font-medium")}>{e.label}</span>
+                {e.badge && (
+                  <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-muted">{e.badge}</span>
+                )}
+              </span>
+              <span className="block text-xs text-muted">{e.hint}</span>
             </span>
             <Check
               size={15}
@@ -167,7 +170,7 @@ export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Pr
       open={open}
       onClose={close}
       align="right"
-      className="w-64"
+      className="w-72"
       trigger={
         <button
           onClick={() => {
@@ -196,7 +199,7 @@ export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Pr
         <div onMouseEnter={() => hoverSub(null)} className="mx-2 my-1 h-px bg-line" />
 
         <div className="relative">
-          {subRow("effort", "Çaba", effortLabel, selectedImage)}
+          {subRow("effort", "Düşünme seviyesi", effortLabel, selectedImage)}
           {!selectedImage && flyout(sub === "effort", effortList, "w-72")}
           {!selectedImage && inline("effort", effortList)}
         </div>

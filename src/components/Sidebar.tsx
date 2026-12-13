@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Pencil, Search, SquarePen, Trash2, X } from "lucide-react";
+import { Check, Pencil, Search, Settings as SettingsIcon, SquarePen, Trash2, X } from "lucide-react";
 import type { Conversation } from "../types";
 import { groupLabel } from "../lib/utils";
 import { cn } from "../utils/cn";
@@ -14,12 +14,14 @@ type Props = {
   onDelete: (id: string) => void;
   onRename: (id: string, title: string) => void;
   onClose: () => void;
+  userName: string;
+  onSettings: () => void;
 };
 
 export function Logo({ size = 28 }: { size?: number }) {
   return (
     <span
-      className="flex items-center justify-center rounded-full bg-ink text-ink-fg"
+      className="flex items-center justify-center rounded-full bg-accent text-white"
       style={{ width: size, height: size }}
     >
       <svg width={size * 0.55} height={size * 0.55} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
@@ -132,7 +134,7 @@ function Item({
   );
 }
 
-export function Sidebar({ open, convs, activeId, onNew, onSelect, onSearch, onDelete, onRename, onClose }: Props) {
+export function Sidebar({ open, convs, activeId, onNew, onSelect, onSearch, onDelete, onRename, onClose, userName, onSettings }: Props) {
   const sorted = [...convs].sort((a, b) => b.updatedAt - a.updatedAt);
   const groups: { label: string; items: Conversation[] }[] = [];
   for (const c of sorted) {
@@ -217,6 +219,19 @@ export function Sidebar({ open, convs, activeId, onNew, onSelect, onSearch, onDe
               </div>
             ))
           )}
+        </div>
+
+        <div className="border-t border-line p-3">
+          <button
+            onClick={onSettings}
+            className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-sm transition-colors hover:bg-hover"
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-hover text-xs font-semibold">
+              {(userName || "S").charAt(0).toLocaleUpperCase("tr")}
+            </span>
+            <span className="min-w-0 flex-1 truncate font-medium">{userName || "Profil ve ayarlar"}</span>
+            <SettingsIcon size={16} className="text-muted" />
+          </button>
         </div>
        </div>
       </aside>
