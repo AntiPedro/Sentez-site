@@ -292,3 +292,21 @@ button:disabled {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Çaba kadranı: mat siyah fotoğraf makinesi düğmesi */
+.dial { position: relative; width: 168px; height: 168px; margin: 8px auto 0; }
+.dial-well { position: absolute; inset: 9%; border-radius: 50%; background: var(--c-surface); box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.22), 0 0 0 1px var(--c-line); }
+.dial-index { position: absolute; left: 50%; top: 1%; margin-left: -5px; border: 5px solid transparent; border-top: 8px solid var(--c-fg); border-bottom: 0; }
+.dial-knob { position: absolute; inset: 14%; border-radius: 50%; cursor: grab; touch-action: none; user-select: none; box-shadow: 0 10px 16px rgba(0, 0, 0, 0.35), 0 3px 5px rgba(0, 0, 0, 0.3); }
+.dial-knob.is-dragging { cursor: grabbing; }
+.dial-knob:focus-visible { outline: 2px solid var(--c-fg); outline-offset: 6px; }
+.dial-rotor, .dial-sheen { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; }
+.dial-rotor { background: repeating-conic-gradient(#0b0b0d 0deg, #44464d 1.2deg, #0b0b0d 2.5deg); transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.dial-knob.is-dragging .dial-rotor { transition: none; }
+.dial-rotor::before { content: ""; position: absolute; inset: 9%; border-radius: 50%; background: radial-gradient(circle at 50% 38%, #2d2e33, #151517 72%); box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.18), inset 0 -2px 4px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(0, 0, 0, 0.7); }
+.dial-mark { position: absolute; inset: 0; padding-top: 17%; color: #7d818a; transition: color 0.2s; }
+.dial-mark svg { display: block; width: 17px; height: 17px; margin: 0 auto; fill: currentColor; }
+.dial-mark.is-on { color: #fff; }
+.dial-mark.is-on svg { filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.8)); }
+.dial-grip { position: absolute; right: -2.5%; top: 50%; width: 13%; height: 17%; margin-top: -8.5%; border-radius: 4px 5px 5px 4px; background: linear-gradient(90deg, #222327, #050506); box-shadow: 0 2px 3px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.3); }
+.dial-sheen { background: conic-gradient(from 20deg, transparent 0, rgba(255, 255, 255, 0.18) 25deg, transparent 70deg, transparent 180deg, rgba(255, 255, 255, 0.12) 205deg, transparent 250deg); }

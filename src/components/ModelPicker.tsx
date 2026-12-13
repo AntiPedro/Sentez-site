@@ -3,6 +3,7 @@ import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import type { ApiModel, Effort } from "../types";
 import { isImageModel, prettyName } from "../lib/models";
 import { Popover } from "./Popover";
+import { EffortKnob } from "./EffortKnob";
 import { cn } from "../utils/cn";
 
 export const EFFORTS: { value: Effort; label: string; badge?: string }[] = [
@@ -81,37 +82,7 @@ export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Pr
     );
   };
 
-  const effortList = (
-    <>
-      <p className="px-3 pb-1.5 pt-1.5 text-[13px] leading-snug text-muted">
-        Yüksek seviye daha kapsamlı yanıtlar verir, ancak daha uzun sürer ve limitlerinizi daha hızlı tüketir.
-      </p>
-      {EFFORTS.map((e) => {
-        const active = effort === e.value;
-        return (
-          <button
-            key={e.value}
-            onClick={() => {
-              onEffort(e.value);
-              close();
-            }}
-            className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors duration-150 hover:bg-hover"
-          >
-            <span className="flex items-center gap-2">
-              <span className={cn(active && "font-medium")}>{e.label}</span>
-              {e.badge && (
-                <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-muted">{e.badge}</span>
-              )}
-            </span>
-            <Check
-              size={15}
-              className={cn("shrink-0 transition-all duration-200", active ? "scale-100 opacity-100" : "scale-50 opacity-0")}
-            />
-          </button>
-        );
-      })}
-    </>
-  );
+  const effortKnob = <EffortKnob value={effort} onChange={onEffort} />;
 
   // Masaüstü: ana menünün soluna açılan alt menü
   const flyout = (visible: boolean, children: React.ReactNode, width: string) => (
@@ -126,7 +97,7 @@ export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Pr
         width,
       )}
     >
-      <div className="max-h-[50vh] overflow-y-auto">{children}</div>
+      <div className="max-h-[70vh] overflow-y-auto">{children}</div>
     </div>
   );
 
@@ -210,8 +181,8 @@ export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Pr
 
         <div className="relative">
           {subRow("effort", "Çaba", effortLabel, selectedImage)}
-          {!selectedImage && flyout(sub === "effort", effortList, "w-64")}
-          {!selectedImage && inline("effort", effortList)}
+          {!selectedImage && flyout(sub === "effort", effortKnob, "w-56")}
+          {!selectedImage && inline("effort", effortKnob)}
         </div>
       </div>
     </Popover>
