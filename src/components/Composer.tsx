@@ -144,7 +144,7 @@ export function Composer({
         if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
       }}
       className={cn(
-        "rounded-[28px] border border-line bg-surface/70 p-3 shadow-[0_8px_30px_rgba(0,0,0,0.06)] transition-[border-color,background-color,box-shadow] duration-300 focus-within:border-accent focus-within:bg-surface focus-within:shadow-[0_10px_40px_rgba(0,0,0,0.10)]",
+        "rounded-[28px] border border-line bg-surface/70 p-3 shadow-[0_8px_30px_rgba(0,0,0,0.06)] transition-[border-color,background-color,box-shadow] duration-300 focus-within:border-muted/50 focus-within:bg-surface focus-within:shadow-[0_10px_40px_rgba(0,0,0,0.10)]",
         drag && "border-fg bg-surface",
       )}
     >
@@ -319,7 +319,7 @@ export function Composer({
               disabled={!canSend}
               aria-label="Gönder"
               title="Gönder"
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-accent text-white transition hover:opacity-85 disabled:bg-hover disabled:text-muted"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-ink text-ink-fg transition hover:opacity-85 disabled:bg-hover disabled:text-muted"
             >
               <ArrowUp size={17} />
             </button>

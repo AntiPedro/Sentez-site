@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Pencil, Search, Settings as SettingsIcon, SquarePen, Trash2, X } from "lucide-react";
+import { Check, PanelLeft, Pencil, Search, Settings as SettingsIcon, SquarePen, Trash2, X } from "lucide-react";
 import type { Conversation } from "../types";
 import { groupLabel } from "../lib/utils";
 import { cn } from "../utils/cn";
@@ -17,19 +17,6 @@ type Props = {
   userName: string;
   onSettings: () => void;
 };
-
-export function Logo({ size = 28 }: { size?: number }) {
-  return (
-    <span
-      className="flex items-center justify-center rounded-full bg-accent text-white"
-      style={{ width: size, height: size }}
-    >
-      <svg width={size * 0.55} height={size * 0.55} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
-        <path d="M17 7c-1.5-2-4-2.5-6-1.7C8.5 6.3 8.2 9 10.5 10.5c2.3 1.5 4.8 2 4.8 4.4 0 2.3-2.6 3.6-5 3.1-1.6-.3-2.8-1.2-3.5-2.3" />
-      </svg>
-    </span>
-  );
-}
 
 function Item({
   c,
@@ -74,7 +61,7 @@ function Item({
             setEditing(false);
           }
         }}
-        className="w-full rounded-2xl bg-bg px-3 py-2 text-sm outline-none ring-1 ring-fg/30"
+        className="w-full rounded-lg bg-bg px-2.5 py-1.5 text-sm outline-none ring-1 ring-fg/30"
       />
     );
   }
@@ -82,11 +69,11 @@ function Item({
   return (
     <div
       className={cn(
-        "group relative flex items-center rounded-2xl transition-colors duration-150",
-        active ? "bg-hover" : "hover:bg-surface",
+        "group relative flex items-center rounded-lg transition-colors duration-150",
+        active ? "bg-hover" : "hover:bg-hover/60",
       )}
     >
-      <button onClick={onSelect} className="min-w-0 flex-1 truncate px-3 py-2 text-left text-sm" title={c.title}>
+      <button onClick={onSelect} className="min-w-0 flex-1 truncate px-2.5 py-1.5 text-left text-sm" title={c.title}>
         {c.title}
       </button>
       {confirm ? (
@@ -108,7 +95,12 @@ function Item({
           </button>
         </div>
       ) : (
-        <div className="flex items-center gap-0.5 pr-1.5 opacity-0 transition focus-within:opacity-100 group-hover:opacity-100 max-md:opacity-100">
+        <div
+          className={cn(
+            "hidden items-center pr-1 group-focus-within:flex group-hover:flex",
+            active && "max-md:flex",
+          )}
+        >
           <button
             aria-label="Yeniden adlandır"
             title="Yeniden adlandır"
@@ -157,45 +149,52 @@ export function Sidebar({ open, convs, activeId, onNew, onSelect, onSearch, onDe
         aria-hidden={!open}
         inert={!open}
         className={cn(
-          "fixed inset-y-0 left-0 z-50 shrink-0 overflow-hidden bg-side will-change-[width,translate] md:static md:z-auto",
+          "fixed inset-y-0 left-0 z-50 shrink-0 overflow-hidden border-r border-line bg-side will-change-[width,translate] md:static md:z-auto",
           "transition-[width,translate] duration-[380ms] ease-smooth",
-          open ? "w-72 translate-x-0 shadow-2xl md:shadow-none" : "w-72 -translate-x-full md:w-0 md:translate-x-0",
+          open ? "w-64 translate-x-0 shadow-2xl md:shadow-none" : "w-64 -translate-x-full md:w-0 md:translate-x-0 md:border-r-0",
         )}
       >
        <div
         className={cn(
-          "flex h-full w-72 flex-col transition-[opacity,translate] duration-300 ease-smooth",
+          "flex h-full w-64 flex-col transition-[opacity,translate] duration-300 ease-smooth",
           open ? "translate-x-0 opacity-100 delay-75" : "opacity-100 md:-translate-x-4 md:opacity-0",
         )}
        >
-        <div className="flex items-center gap-2.5 px-5 pb-3 pt-5">
-          <Logo />
-          <span className="text-xl font-semibold tracking-tight">Sentez</span>
+        <div className="flex h-14 shrink-0 items-center justify-between pl-4 pr-2">
+          <span className="text-base font-semibold tracking-tight">Sentez</span>
+          <button
+            onClick={onClose}
+            aria-label="Kenar çubuğunu kapat"
+            title="Kenar çubuğunu kapat"
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-hover hover:text-fg"
+          >
+            <PanelLeft size={18} />
+          </button>
         </div>
 
-        <nav className="space-y-1 px-3">
+        <nav className="space-y-0.5 px-2">
           <button
             onClick={onNew}
-            className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium transition hover:bg-hover"
+            className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-sm transition-colors hover:bg-hover"
           >
             <SquarePen size={16} />
             Yeni sohbet
           </button>
           <button
             onClick={onSearch}
-            className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium transition hover:bg-hover"
+            className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-sm transition-colors hover:bg-hover"
           >
             <Search size={16} />
             <span className="flex-1 text-left">Sohbetlerde ara</span>
-            <kbd className="rounded-md bg-bg px-1.5 py-0.5 font-sans text-[10px] text-muted ring-1 ring-line max-md:hidden">
+            <kbd className="font-sans text-xs text-muted max-md:hidden">
               Ctrl K
             </kbd>
           </button>
         </nav>
 
-        <div className="mt-5 min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+        <div className="mt-4 min-h-0 flex-1 overflow-y-auto px-2 pb-3">
           {groups.length === 0 ? (
-            <div className="mx-1 mt-2 rounded-2xl border border-dashed border-line px-4 py-6 text-center text-xs leading-5 text-muted">
+            <div className="px-2.5 text-xs leading-5 text-muted">
               Henüz sohbet yok.
               <br />
               İlk mesajını yazarak başla.
@@ -203,7 +202,7 @@ export function Sidebar({ open, convs, activeId, onNew, onSelect, onSearch, onDe
           ) : (
             groups.map((g) => (
               <div key={g.label} className="mb-4">
-                <div className="px-3 pb-1.5 text-xs font-medium text-muted">{g.label}</div>
+                <div className="px-2.5 pb-1 text-xs text-muted">{g.label}</div>
                 <div className="space-y-0.5">
                   {g.items.map((c) => (
                     <Item
@@ -221,16 +220,13 @@ export function Sidebar({ open, convs, activeId, onNew, onSelect, onSearch, onDe
           )}
         </div>
 
-        <div className="border-t border-line p-3">
+        <div className="border-t border-line p-2">
           <button
             onClick={onSettings}
-            className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-sm transition-colors hover:bg-hover"
+            className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left text-sm transition-colors hover:bg-hover"
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-hover text-xs font-semibold">
-              {(userName || "S").charAt(0).toLocaleUpperCase("tr")}
-            </span>
-            <span className="min-w-0 flex-1 truncate font-medium">{userName || "Profil ve ayarlar"}</span>
-            <SettingsIcon size={16} className="text-muted" />
+            <SettingsIcon size={16} />
+            <span className="min-w-0 flex-1 truncate">{userName || "Ayarlar"}</span>
           </button>
         </div>
        </div>

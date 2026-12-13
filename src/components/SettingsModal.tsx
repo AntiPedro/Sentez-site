@@ -28,7 +28,6 @@ import { isImageModel, prettyName } from "../lib/models";
 import { copyText, downloadFile, formatSize } from "../lib/utils";
 import type { ApiModel } from "../types";
 import { Modal } from "./Modal";
-import { Logo } from "./Sidebar";
 import { cn } from "../utils/cn";
 
 export type SettingsTab = "general" | "appearance" | "instructions" | "api" | "data" | "about";
@@ -670,7 +669,6 @@ function AboutTab() {
 
       <Section title="Hakkında">
         <div className="flex items-center gap-4 py-4">
-          <Logo size={44} />
           <div>
             <div className="text-[15px] font-semibold tracking-tight">Sentez</div>
             <div className="flex items-center gap-1.5 text-[13px] text-muted">
