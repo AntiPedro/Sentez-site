@@ -5,7 +5,7 @@ import { greeting, loadJSON, saveJSON } from "./lib/utils";
 import { useModels } from "./lib/useModels";
 import { useChat } from "./lib/useChat";
 import { isImageModel, prettyName } from "./lib/models";
-import { Sidebar, Logo } from "./components/Sidebar";
+import { Sidebar } from "./components/Sidebar";
 import { Composer } from "./components/Composer";
 import { MessageItem } from "./components/MessageItem";
 import { SearchModal } from "./components/SearchModal";
@@ -213,13 +213,15 @@ export default function App() {
               onClick={() => setSidebarOpen((o) => !o)}
               aria-label="Kenar çubuğunu aç/kapat"
               title="Kenar çubuğu"
-              className="flex h-10 w-10 items-center justify-center rounded-full transition-colors duration-150 hover:bg-surface"
+              className={cn(
+                "flex h-10 w-10 items-center justify-center rounded-full transition-colors duration-150 hover:bg-surface",
+                sidebarOpen && "md:hidden",
+              )}
             >
               <PanelLeft size={19} />
             </button>
             {!sidebarOpen && (
               <div className="animate-fade-in flex items-center gap-2 max-sm:hidden">
-                <Logo size={24} />
                 <span className="text-base font-semibold tracking-tight">Sentez</span>
               </div>
             )}
@@ -241,8 +243,7 @@ export default function App() {
           <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-4 pb-16">
             <div className="w-full max-w-3xl">
               <div className="animate-fade-up mb-8 flex flex-col items-center text-center">
-                <Logo size={52} />
-                <h1 className="mt-5 text-3xl font-semibold tracking-tight sm:text-4xl">
+                <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
                   {name ? `${greeting()}, ${name}` : greeting()}
                 </h1>
                 <p className="mt-2 text-muted">
