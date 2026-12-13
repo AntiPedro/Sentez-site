@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import type { ApiModel, Effort } from "../types";
-import { isImageModel, prettyName } from "../lib/models";
+import { isImageModel, modelThinks, prettyName } from "../lib/models";
 import { Popover } from "./Popover";
 import { cn } from "../utils/cn";
 
@@ -51,21 +51,28 @@ export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Pr
     closeTimer.current = window.setTimeout(() => setSub(null), 160);
   };
 
-  const modelRow = (m: ApiModel) => {
+  const modelRow = (m: ApiModel, index: number) => {
     const active = selected === m.id;
     return (
       <button
-        key={m.id}
+        key={`${m.id}-${open}`}
+        style={{ animationDelay: `${40 + index * 30}ms` }}
         onClick={() => {
           onSelect(m.id);
           close();
         }}
         className={cn(
-          "flex w-full items-center justify-between gap-6 rounded-xl px-3 py-2 text-left text-sm transition-colors duration-150 hover:bg-hover",
-          active && "font-medium",
+          "flex w-full items-center justify-between gap-4 rounded-2xl px-3 py-2 text-left text-sm transition-colors duration-150 hover:bg-hover",
+          open && "animate-row-in",
+          active && "bg-surface",
         )}
       >
-        <span className="truncate">{prettyName(m.id)}</span>
+        <span className="flex min-w-0 items-baseline gap-2">
+          <span className="truncate font-medium">{prettyName(m.id)}</span>
+          <span className="shrink-0 text-xs text-muted">
+            {isImageModel(m) ? "Görsel üretir" : modelThinks(m.id) ? "Düşünerek yanıtlar" : "Doğrudan yanıtlar"}
+          </span>
+        </span>
         <Check
           size={15}
           className={cn("shrink-0 transition-all duration-200", active ? "scale-100 opacity-100" : "scale-50 opacity-0")}
@@ -170,7 +177,8 @@ export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Pr
       open={open}
       onClose={close}
       align="right"
-      className="w-72"
+      className="w-72 rounded-3xl p-2"
+      bouncy
       trigger={
         <button
           onClick={() => {
@@ -180,7 +188,7 @@ export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Pr
           aria-haspopup="menu"
           aria-expanded={open}
           className={cn(
-            "inline-flex h-9 max-w-[190px] items-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition-colors duration-150 hover:bg-hover sm:max-w-none",
+            "inline-flex h-9 max-w-[190px] items-center gap-1.5 rounded-full border border-line bg-bg px-3.5 active:scale-95 text-[13px] font-medium transition duration-150 hover:bg-hover sm:max-w-none",
             open && "bg-hover",
           )}
         >
@@ -194,7 +202,7 @@ export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Pr
       }
     >
       <div onMouseLeave={leaveSub}>
-        <div onMouseEnter={() => hoverSub(null)}>{sorted.map(modelRow)}</div>
+        <div onMouseEnter={() => hoverSub(null)} className="max-h-[55vh] space-y-0.5 overflow-y-auto">{sorted.map(modelRow)}</div>
 
         <div onMouseEnter={() => hoverSub(null)} className="mx-2 my-1 h-px bg-line" />
 
