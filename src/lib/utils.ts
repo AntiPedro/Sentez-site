@@ -66,3 +66,11 @@ export function downloadFile(filename: string, href: string) {
   a.click();
   document.body.removeChild(a);
 }
+
+/** Saate göre karşılama. */
+export function greeting(hour = new Date().getHours()): string {
+  if (hour >= 5 && hour < 12) return "Günaydın";
+  if (hour >= 12 && hour < 18) return "İyi günler";
+  if (hour >= 18 && hour < 23) return "İyi akşamlar";
+  return "İyi geceler";
+}
