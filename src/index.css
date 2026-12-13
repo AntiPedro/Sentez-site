@@ -110,6 +110,24 @@ button:disabled {
   color: var(--c-ink-fg);
 }
 
+/* Kod renklendirme (GitHub açık / koyu renkleri) */
+:root { --hl-kw: #cf222e; --hl-str: #0a3069; --hl-num: #0550ae; --hl-fn: #8250df; --hl-com: #6e7781; --hl-type: #953800; --hl-tag: #116329; }
+.dark { --hl-kw: #ff7b72; --hl-str: #a5d6ff; --hl-num: #79c0ff; --hl-fn: #d2a8ff; --hl-com: #8b949e; --hl-type: #ffa657; --hl-tag: #7ee787; }
+.hljs-keyword, .hljs-meta .hljs-keyword, .hljs-doctag, .hljs-template-tag { color: var(--hl-kw); }
+.hljs-string, .hljs-regexp, .hljs-meta .hljs-string { color: var(--hl-str); }
+.hljs-number, .hljs-literal, .hljs-attr, .hljs-attribute, .hljs-variable, .hljs-operator, .hljs-selector-class, .hljs-selector-id { color: var(--hl-num); }
+.hljs-title, .hljs-title.function_ { color: var(--hl-fn); }
+.hljs-comment, .hljs-quote { color: var(--hl-com); font-style: italic; }
+.hljs-built_in, .hljs-type, .hljs-title.class_, .hljs-symbol { color: var(--hl-type); }
+.hljs-name, .hljs-selector-tag { color: var(--hl-tag); }
+
+/* Model menüsü: balon açılışı ve satırların sırayla gelmesi */
+@keyframes row-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+.animate-row-in { animation: row-in 0.35s var(--ease-out-soft) both; }
+
 @keyframes fade-up {
   from {
     opacity: 0;

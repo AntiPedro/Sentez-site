@@ -61,7 +61,7 @@ function Item({
             setEditing(false);
           }
         }}
-        className="w-full rounded-lg bg-bg px-2.5 py-1.5 text-sm outline-none ring-1 ring-fg/30"
+        className="w-full rounded-xl bg-bg px-2.5 py-1.5 text-sm outline-none ring-1 ring-fg/30"
       />
     );
   }
@@ -69,11 +69,11 @@ function Item({
   return (
     <div
       className={cn(
-        "group relative flex items-center rounded-lg transition-colors duration-150",
-        active ? "bg-hover" : "hover:bg-hover/60",
+        "group relative flex items-center rounded-xl transition-colors duration-150",
+        active ? "bg-bg font-medium shadow-sm ring-1 ring-line" : "hover:bg-hover/70",
       )}
     >
-      <button onClick={onSelect} className="min-w-0 flex-1 truncate px-2.5 py-1.5 text-left text-sm" title={c.title}>
+      <button onClick={onSelect} className="min-w-0 flex-1 truncate px-3 py-2 text-left text-sm" title={c.title}>
         {c.title}
       </button>
       {confirm ? (
@@ -166,33 +166,31 @@ export function Sidebar({ open, convs, activeId, onNew, onSelect, onSearch, onDe
             onClick={onClose}
             aria-label="Kenar çubuğunu kapat"
             title="Kenar çubuğunu kapat"
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-hover hover:text-fg"
+            className="flex h-9 w-9 items-center justify-center rounded-xl text-muted transition-colors hover:bg-hover hover:text-fg"
           >
             <PanelLeft size={18} />
           </button>
         </div>
 
-        <nav className="space-y-0.5 px-2">
+        <nav className="space-y-2 px-3">
           <button
             onClick={onNew}
-            className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-sm transition-colors hover:bg-hover"
+            className="flex w-full items-center justify-center gap-2 rounded-full bg-ink px-4 py-2.5 text-sm font-medium text-ink-fg transition hover:opacity-85 active:scale-[0.98]"
           >
-            <SquarePen size={16} />
+            <SquarePen size={15} />
             Yeni sohbet
           </button>
           <button
             onClick={onSearch}
-            className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-sm transition-colors hover:bg-hover"
+            className="flex w-full items-center gap-2.5 rounded-full border border-line bg-bg px-4 py-2 text-sm text-muted transition-colors hover:text-fg"
           >
-            <Search size={16} />
+            <Search size={15} />
             <span className="flex-1 text-left">Sohbetlerde ara</span>
-            <kbd className="font-sans text-xs text-muted max-md:hidden">
-              Ctrl K
-            </kbd>
+            <kbd className="font-sans text-xs max-md:hidden">Ctrl K</kbd>
           </button>
         </nav>
 
-        <div className="mt-4 min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+        <div className="mt-5 min-h-0 flex-1 overflow-y-auto px-3 pb-3">
           {groups.length === 0 ? (
             <div className="px-2.5 text-xs leading-5 text-muted">
               Henüz sohbet yok.
@@ -223,7 +221,7 @@ export function Sidebar({ open, convs, activeId, onNew, onSelect, onSearch, onDe
         <div className="border-t border-line p-2">
           <button
             onClick={onSettings}
-            className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left text-sm transition-colors hover:bg-hover"
+            className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-sm transition-colors hover:bg-hover"
           >
             <SettingsIcon size={16} />
             <span className="min-w-0 flex-1 truncate">{userName || "Ayarlar"}</span>

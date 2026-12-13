@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import type { ApiModel, Effort } from "../types";
-import { isImageModel, prettyName } from "../lib/models";
+import { isImageModel, modelFamily, prettyName } from "../lib/models";
 import { Popover } from "./Popover";
 import { cn } from "../utils/cn";
 
-export const EFFORTS: { value: Effort; label: string; hint: string; badge?: string }[] = [
-  { value: "low", label: "Düşük", hint: "Hızlı yanıt, basit sorular için" },
-  { value: "medium", label: "Orta", hint: "Hız ve ayrıntı dengeli", badge: "Önerilen" },
-  { value: "high", label: "Yüksek", hint: "Zor sorular için, daha yavaş" },
+export const EFFORTS: { value: Effort; label: string; badge?: string }[] = [
+  { value: "low", label: "Düşük" },
+  { value: "medium", label: "Orta", badge: "Önerilen" },
+  { value: "high", label: "Yüksek" },
 ];
 
 type Props = {
@@ -19,11 +19,13 @@ type Props = {
   onEffort: (e: Effort) => void;
 };
 
-type Sub = "effort" | null;
+type Sub = "effort" | "more" | null;
 
 export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Props) {
   const [open, setOpen] = useState(false);
   const [sub, setSub] = useState<Sub>(null);
+  const [flyRight, setFlyRight] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<number | undefined>(undefined);
 
   const selectedImage = isImageModel(models.find((m) => m.id === selected));
@@ -35,6 +37,17 @@ export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Pr
     [models],
   );
 
+  const { main, more } = useMemo(() => {
+    const latest = new Map<string, string>();
+    for (const m of sorted) {
+      const family = modelFamily(m.id) === "other" ? m.id : modelFamily(m.id);
+      const current = latest.get(family);
+      if (!current || m.id.localeCompare(current, undefined, { numeric: true }) > 0) latest.set(family, m.id);
+    }
+    const shown = new Set([...latest.values(), selected]);
+    return { main: sorted.filter((m) => shown.has(m.id)), more: sorted.filter((m) => !shown.has(m.id)) };
+  }, [sorted, selected]);
+
   const close = () => {
     setOpen(false);
     setSub(null);
@@ -44,6 +57,9 @@ export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Pr
 
   const hoverSub = (s: Sub) => {
     window.clearTimeout(closeTimer.current);
+    // Sağda yer varsa yan menü sağa, yoksa sola açılır.
+    const rect = rootRef.current?.getBoundingClientRect();
+    if (rect) setFlyRight(rect.right + 268 < window.innerWidth);
     setSub(s);
   };
   const leaveSub = () => {
@@ -51,18 +67,20 @@ export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Pr
     closeTimer.current = window.setTimeout(() => setSub(null), 160);
   };
 
-  const modelRow = (m: ApiModel) => {
+  const modelRow = (m: ApiModel, index: number) => {
     const active = selected === m.id;
     return (
       <button
-        key={m.id}
+        key={`${m.id}-${open}`}
+        style={{ animationDelay: `${40 + index * 30}ms` }}
         onClick={() => {
           onSelect(m.id);
           close();
         }}
         className={cn(
-          "flex w-full items-center justify-between gap-6 rounded-xl px-3 py-2 text-left text-sm transition-colors duration-150 hover:bg-hover",
-          active && "font-medium",
+          "flex w-full items-center justify-between gap-4 rounded-xl px-3 py-2 text-left text-sm transition-colors duration-150 hover:bg-hover",
+          open && "animate-row-in",
+          active && "bg-surface",
         )}
       >
         <span className="truncate">{prettyName(m.id)}</span>
@@ -90,14 +108,11 @@ export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Pr
             }}
             className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors duration-150 hover:bg-hover"
           >
-            <span>
-              <span className="flex items-center gap-2">
-                <span className={cn(active && "font-medium")}>{e.label}</span>
-                {e.badge && (
-                  <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-muted">{e.badge}</span>
-                )}
-              </span>
-              <span className="block text-xs text-muted">{e.hint}</span>
+            <span className="flex items-center gap-2">
+              <span className={cn(active && "font-medium")}>{e.label}</span>
+              {e.badge && (
+                <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-muted">{e.badge}</span>
+              )}
             </span>
             <Check
               size={15}
@@ -115,9 +130,10 @@ export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Pr
       inert={!visible}
       onMouseEnter={() => visible && window.clearTimeout(closeTimer.current)}
       className={cn(
-        "absolute bottom-0 right-full z-40 mr-3 hidden rounded-2xl border border-line bg-panel p-1.5 shadow-[var(--c-shadow)] sm:block",
-        "origin-bottom-right transition-[opacity,transform] duration-200 ease-out-soft",
-        visible ? "translate-x-0 scale-100 opacity-100" : "pointer-events-none translate-x-2 scale-95 opacity-0",
+        "absolute bottom-0 z-40 hidden rounded-2xl border border-line bg-panel p-1.5 shadow-[var(--c-shadow)] sm:block",
+        flyRight ? "left-full ml-3 origin-bottom-left" : "right-full mr-3 origin-bottom-right",
+        "transition-[opacity,transform] duration-200 ease-out-soft",
+        visible ? "translate-x-0 scale-100 opacity-100" : "pointer-events-none scale-95 opacity-0",
         width,
       )}
     >
@@ -143,7 +159,7 @@ export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Pr
     const isOpen = sub === key;
     return (
       <button
-        onClick={() => setSub((s) => (s === key ? null : key))}
+        onClick={() => hoverSub(sub === key ? null : key)}
         onMouseEnter={() => hoverSub(key)}
         disabled={disabled}
         aria-haspopup="menu"
@@ -170,7 +186,8 @@ export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Pr
       open={open}
       onClose={close}
       align="right"
-      className="w-72"
+      className="w-64 rounded-2xl"
+      bouncy
       trigger={
         <button
           onClick={() => {
@@ -180,7 +197,7 @@ export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Pr
           aria-haspopup="menu"
           aria-expanded={open}
           className={cn(
-            "inline-flex h-9 max-w-[190px] items-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition-colors duration-150 hover:bg-hover sm:max-w-none",
+            "inline-flex h-9 max-w-[190px] items-center gap-1.5 rounded-full border border-line bg-bg px-3.5 active:scale-95 text-[13px] font-medium transition duration-150 hover:bg-hover sm:max-w-none",
             open && "bg-hover",
           )}
         >
@@ -193,17 +210,27 @@ export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Pr
         </button>
       }
     >
-      <div onMouseLeave={leaveSub}>
-        <div onMouseEnter={() => hoverSub(null)}>{sorted.map(modelRow)}</div>
+      <div ref={rootRef} onMouseLeave={leaveSub}>
+        <div onMouseEnter={() => hoverSub(null)} className="space-y-0.5">{main.map(modelRow)}</div>
 
-        <div onMouseEnter={() => hoverSub(null)} className="mx-2 my-1 h-px bg-line" />
+        <div className="mx-2 my-1 h-px bg-line" />
 
         <div className="relative">
-          {subRow("effort", "Düşünme seviyesi", effortLabel, selectedImage)}
-          {!selectedImage && flyout(sub === "effort", effortList, "w-72")}
+          {subRow("effort", "Çaba", effortLabel, selectedImage)}
+          {!selectedImage && flyout(sub === "effort", effortList, "w-64")}
           {!selectedImage && inline("effort", effortList)}
         </div>
 
+        {more.length > 0 && (
+          <>
+            <div className="mx-2 my-1 h-px bg-line" />
+            <div className="relative">
+              {subRow("more", "Daha fazla model")}
+              {flyout(sub === "more", more.map(modelRow), "w-56")}
+              {inline("more", more.map(modelRow))}
+            </div>
+          </>
+        )}
       </div>
     </Popover>
   );
