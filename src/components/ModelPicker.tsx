@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import type { ApiModel, Effort } from "../types";
-import { isImageModel, modelFamily, prettyName } from "../lib/models";
+import { isImageModel, prettyName } from "../lib/models";
 import { Popover } from "./Popover";
 import { cn } from "../utils/cn";
 
@@ -19,7 +19,7 @@ type Props = {
   onEffort: (e: Effort) => void;
 };
 
-type Sub = "effort" | "more" | null;
+type Sub = "effort" | "model" | null;
 
 export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Props) {
   const [open, setOpen] = useState(false);
@@ -36,17 +36,6 @@ export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Pr
     () => [...models].sort((a, b) => Number(isImageModel(a)) - Number(isImageModel(b))),
     [models],
   );
-
-  const { main, more } = useMemo(() => {
-    const latest = new Map<string, string>();
-    for (const m of sorted) {
-      const family = modelFamily(m.id) === "other" ? m.id : modelFamily(m.id);
-      const current = latest.get(family);
-      if (!current || m.id.localeCompare(current, undefined, { numeric: true }) > 0) latest.set(family, m.id);
-    }
-    const shown = new Set([...latest.values(), selected]);
-    return { main: sorted.filter((m) => shown.has(m.id)), more: sorted.filter((m) => !shown.has(m.id)) };
-  }, [sorted, selected]);
 
   const close = () => {
     setOpen(false);
@@ -211,7 +200,11 @@ export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Pr
       }
     >
       <div ref={rootRef} onMouseLeave={leaveSub}>
-        <div onMouseEnter={() => hoverSub(null)} className="space-y-0.5">{main.map(modelRow)}</div>
+        <div className="relative">
+          {subRow("model", "Model", prettyName(selected))}
+          {flyout(sub === "model", sorted.map(modelRow), "w-56")}
+          {inline("model", sorted.map(modelRow))}
+        </div>
 
         <div className="mx-2 my-1 h-px bg-line" />
 
@@ -220,17 +213,6 @@ export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Pr
           {!selectedImage && flyout(sub === "effort", effortList, "w-64")}
           {!selectedImage && inline("effort", effortList)}
         </div>
-
-        {more.length > 0 && (
-          <>
-            <div className="mx-2 my-1 h-px bg-line" />
-            <div className="relative">
-              {subRow("more", "Daha fazla model")}
-              {flyout(sub === "more", more.map(modelRow), "w-56")}
-              {inline("more", more.map(modelRow))}
-            </div>
-          </>
-        )}
       </div>
     </Popover>
   );

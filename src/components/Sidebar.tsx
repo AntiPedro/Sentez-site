@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, PanelLeft, Pencil, Search, Settings as SettingsIcon, SquarePen, Trash2, X } from "lucide-react";
+import { Check, PanelLeft, Pencil, Plus, Search, Settings as SettingsIcon, Trash2, X } from "lucide-react";
 import type { Conversation } from "../types";
 import { groupLabel } from "../lib/utils";
 import { cn } from "../utils/cn";
@@ -69,11 +69,11 @@ function Item({
   return (
     <div
       className={cn(
-        "group relative flex items-center rounded-xl transition-colors duration-150",
-        active ? "bg-bg font-medium shadow-sm ring-1 ring-line" : "hover:bg-hover/70",
+        "group relative flex h-8 items-center rounded-lg transition-colors duration-150",
+        active ? "bg-hover" : "hover:bg-hover",
       )}
     >
-      <button onClick={onSelect} className="min-w-0 flex-1 truncate px-3 py-2 text-left text-sm" title={c.title}>
+      <button onClick={onSelect} className="min-w-0 flex-1 truncate px-2 text-left text-sm" title={c.title}>
         {c.title}
       </button>
       {confirm ? (
@@ -149,14 +149,14 @@ export function Sidebar({ open, convs, activeId, onNew, onSelect, onSearch, onDe
         aria-hidden={!open}
         inert={!open}
         className={cn(
-          "fixed inset-y-0 left-0 z-50 shrink-0 overflow-hidden border-r border-line bg-side will-change-[width,translate] md:static md:z-auto",
+          "fixed inset-y-0 left-0 z-50 shrink-0 overflow-hidden bg-side will-change-[width,translate] md:static md:z-auto",
           "transition-[width,translate] duration-[380ms] ease-smooth",
-          open ? "w-64 translate-x-0 shadow-2xl md:shadow-none" : "w-64 -translate-x-full md:w-0 md:translate-x-0 md:border-r-0",
+          open ? "w-[17rem] translate-x-0 shadow-2xl md:shadow-none" : "w-[17rem] -translate-x-full md:w-0 md:translate-x-0 md:border-r-0",
         )}
       >
        <div
         className={cn(
-          "flex h-full w-64 flex-col transition-[opacity,translate] duration-300 ease-smooth",
+          "flex h-full w-[17rem] flex-col transition-[opacity,translate] duration-300 ease-smooth",
           open ? "translate-x-0 opacity-100 delay-75" : "opacity-100 md:-translate-x-4 md:opacity-0",
         )}
        >
@@ -172,27 +172,25 @@ export function Sidebar({ open, convs, activeId, onNew, onSelect, onSearch, onDe
           </button>
         </div>
 
-        <nav className="space-y-2 px-3">
-          <button
-            onClick={onNew}
-            className="flex w-full items-center justify-center gap-2 rounded-full bg-ink px-4 py-2.5 text-sm font-medium text-ink-fg transition hover:opacity-85 active:scale-[0.98]"
-          >
-            <SquarePen size={15} />
+        <nav className="space-y-px px-2">
+          <button onClick={onNew} className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors hover:bg-hover">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-ink text-ink-fg">
+              <Plus size={15} />
+            </span>
             Yeni sohbet
           </button>
-          <button
-            onClick={onSearch}
-            className="flex w-full items-center gap-2.5 rounded-full border border-line bg-bg px-4 py-2 text-sm text-muted transition-colors hover:text-fg"
-          >
-            <Search size={15} />
-            <span className="flex-1 text-left">Sohbetlerde ara</span>
-            <kbd className="font-sans text-xs max-md:hidden">Ctrl K</kbd>
+          <button onClick={onSearch} className="group flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors hover:bg-hover">
+            <span className="flex h-6 w-6 items-center justify-center">
+              <Search size={16} />
+            </span>
+            <span className="flex-1 text-left">Ara</span>
+            <kbd className="font-sans text-xs text-muted opacity-0 group-hover:opacity-100 max-md:hidden">Ctrl K</kbd>
           </button>
         </nav>
 
-        <div className="mt-5 min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+        <div className="mt-6 min-h-0 flex-1 overflow-y-auto px-2 pb-3">
           {groups.length === 0 ? (
-            <div className="px-2.5 text-xs leading-5 text-muted">
+            <div className="px-2 text-xs leading-5 text-muted">
               Henüz sohbet yok.
               <br />
               İlk mesajını yazarak başla.
@@ -200,8 +198,8 @@ export function Sidebar({ open, convs, activeId, onNew, onSelect, onSearch, onDe
           ) : (
             groups.map((g) => (
               <div key={g.label} className="mb-4">
-                <div className="px-2.5 pb-1 text-xs text-muted">{g.label}</div>
-                <div className="space-y-0.5">
+                <div className="px-2 pb-2 text-xs text-muted">{g.label}</div>
+                <div className="space-y-px">
                   {g.items.map((c) => (
                     <Item
                       key={c.id}
@@ -218,13 +216,16 @@ export function Sidebar({ open, convs, activeId, onNew, onSelect, onSearch, onDe
           )}
         </div>
 
-        <div className="border-t border-line p-2">
+        <div className="p-2">
           <button
             onClick={onSettings}
-            className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-sm transition-colors hover:bg-hover"
+            className="flex w-full items-center gap-2.5 rounded-lg p-2 text-left text-sm transition-colors hover:bg-hover"
           >
-            <SettingsIcon size={16} />
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-hover">
+              {userName ? userName.charAt(0).toLocaleUpperCase("tr") : <SettingsIcon size={16} />}
+            </span>
             <span className="min-w-0 flex-1 truncate">{userName || "Ayarlar"}</span>
+            {userName && <SettingsIcon size={16} className="text-muted" />}
           </button>
         </div>
        </div>
