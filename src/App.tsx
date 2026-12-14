@@ -10,7 +10,7 @@ import { Sidebar } from "./components/Sidebar";
 import { CodePanel } from "./components/CodePanel";
 import { ShareModal } from "./components/ShareModal";
 import { CodePanelContext } from "./lib/codePanel";
-import { extractCodeBlocks } from "./lib/codeBlocks";
+import { extractCodeBlocks, hasOpenFence } from "./lib/codeBlocks";
 import { useMeta, dayKey } from "./lib/useMeta";
 import { speak } from "./lib/speech";
 import { Composer } from "./components/Composer";
@@ -484,7 +484,7 @@ export default function App() {
               files={panelFiles}
               fileIndex={Math.min(panel.file, panelFiles.length - 1)}
               onFile={(i) => setPanel({ msgId: panel.msgId, file: i })}
-              streaming={panelMsg?.status === "streaming"}
+              streaming={panelMsg?.status === "streaming" && hasOpenFence(panelContent)}
               onClose={closePanel}
             />
           </aside>

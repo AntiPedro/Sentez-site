@@ -1,3 +1,12 @@
+/** Metinde kapanmamış bir ``` bloğu var mı? (kod hâlâ yazılıyor demektir) */
+export function hasOpenFence(text: string): boolean {
+  let open = false;
+  for (const line of text.replace(/\r\n/g, "\n").split("\n")) {
+    if (open ? /^```\s*$/.test(line) : /^```\s*[\w+-]*\s*$/.test(line)) open = !open;
+  }
+  return open;
+}
+
 /** Mesajdaki kod bloklarını çıkarır ve "site" önizlemesi için birleştirir. */
 
 /** name: dosya adı, path: klasörlü tam yol (proje dosyaları için) */
@@ -104,16 +113,28 @@ export function downloadText(name: string, text: string, type = "text/plain;char
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** package.json varsa dosyalar bir Node projesi olarak çalıştırılabilir. */
-export function isNodeProject(files: CodeFile[]): boolean {
-  return files.some((f) => f.path === "package.json");
+/** Wasmer sandbox'ında çalıştırılabilen diller. */
+export type RunLang = "python" | "js" | "sh" | "php";
+const RUN_LANG: Record<string, RunLang> = {
+  python: "python", py: "python", javascript: "js", js: "js", mjs: "js", node: "js",
+  bash: "sh", sh: "sh", shell: "sh", php: "php",
+};
+
+/** Dosyanın çalıştırma dili (HTML/SVG ve desteklenmeyen diller için null). */
+export function runLangOf(f: CodeFile): RunLang | null {
+  if (isHtml(f)) return null;
+  const byLang = RUN_LANG[f.lang.toLowerCase()];
+  if (byLang) return byLang;
+  const ext = f.path.split(".").pop()?.toLowerCase() ?? "";
+  return RUN_LANG[ext] ?? null;
 }
 
-export type RunKind = "node" | "js" | null;
-export function runKind(files: CodeFile[]): RunKind {
-  if (isNodeProject(files)) return "node";
-  if (files.some((f) => (f.lang === "js" || f.lang === "javascript") && !isHtml(f))) return "js";
-  return null;
+/** Çalıştırılabilen dosyalar (indeksleriyle). */
+export function runnableFiles(files: CodeFile[]): { file: CodeFile; lang: RunLang }[] {
+  return files.flatMap((file) => {
+    const lang = runLangOf(file);
+    return lang ? [{ file, lang }] : [];
+  });
 }
 
 /** Tüm dosyaları klasör yapısıyla ZIP olarak indirir (jszip tembel yüklenir). */

@@ -7,7 +7,7 @@ import { defineConfig, type Plugin } from "vite";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-/** WebContainer yalnızca runner.html'de çapraz-köken yalıtım ister; ana uygulamayı etkilemesin. */
+/** Wasmer SDK (SharedArrayBuffer) yalnızca runner.html'de çapraz-köken yalıtım ister; ana uygulamayı etkilemesin. */
 const isolateRunner = (): Plugin => {
   const mw = (req: { url?: string }, res: { setHeader: (k: string, v: string) => void }, next: () => void) => {
     if (req.url?.startsWith("/runner")) {
@@ -22,6 +22,8 @@ const isolateRunner = (): Plugin => {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss(), isolateRunner()],
+  optimizeDeps: { exclude: ["@wasmer/sdk"] },
+  worker: { format: "es" },
   build: {
     rollupOptions: { input: { main: path.resolve(__dirname, "index.html"), runner: path.resolve(__dirname, "runner.html") } },
   },
