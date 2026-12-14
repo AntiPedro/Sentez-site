@@ -165,7 +165,7 @@ export function Composer({
         if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
       }}
       className={cn(
-        "rounded-[28px] border border-line bg-surface/70 p-3 shadow-[0_8px_30px_rgba(0,0,0,0.06)] transition-[border-color,background-color,box-shadow] duration-300 focus-within:border-muted/50 focus-within:bg-surface focus-within:shadow-[0_10px_40px_rgba(0,0,0,0.10)]",
+        "rounded-[28px] border border-line bg-surface/70 p-3 transition-[border-color,background-color] duration-300 focus-within:border-muted/50 focus-within:bg-surface",
         drag && "border-fg bg-surface",
       )}
     >
