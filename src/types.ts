@@ -47,6 +47,8 @@ export type Settings = {
   apiKey: string;
   /** Her sohbete eklenen özel talimatlar */
   systemPrompt: string;
+  /** Açık eklentilerin kimlikleri */
+  plugins?: string[];
   fontSize: "sm" | "md" | "lg";
   /** true: Enter gönderir, Shift+Enter alt satır. false: Ctrl/Cmd+Enter gönderir */
   enterToSend: boolean;

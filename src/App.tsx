@@ -5,6 +5,7 @@ import { greeting, loadJSON, saveJSON } from "./lib/utils";
 import { useModels } from "./lib/useModels";
 import { useChat } from "./lib/useChat";
 import { isImageModel, prettyName } from "./lib/models";
+import { HeaderActions } from "./components/HeaderActions";
 import { Sidebar } from "./components/Sidebar";
 import { Composer } from "./components/Composer";
 import { MessageItem } from "./components/MessageItem";
@@ -227,6 +228,17 @@ export default function App() {
             )}
             {active && <span className="truncate text-sm text-muted max-md:hidden">{active.title}</span>}
           </div>
+          <div className="flex items-center gap-1">
+          <HeaderActions
+            chat={active ?? undefined}
+            enabled={settings.plugins ?? []}
+            onToggle={(id) =>
+              setSettings((s) => {
+                const list = s.plugins ?? [];
+                return { ...s, plugins: list.includes(id) ? list.filter((p) => p !== id) : [...list, id] };
+              })
+            }
+          />
           {!sidebarOpen && (
             <button
               onClick={() => openSettings()}
@@ -237,6 +249,7 @@ export default function App() {
               <SettingsIcon size={18} />
             </button>
           )}
+          </div>
         </header>
 
         {empty ? (
