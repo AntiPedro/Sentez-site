@@ -20,7 +20,7 @@ let finish: (() => void) | null = null;
 
 function getWorker(): Worker {
   if (worker) return worker;
-  const src = workerSource.replace("__PYODIDE_BASE__", PYODIDE_BASE);
+  const src = workerSource.split("__PYODIDE_BASE__").join(PYODIDE_BASE);
   const url = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
   worker = new Worker(url);
   return worker;

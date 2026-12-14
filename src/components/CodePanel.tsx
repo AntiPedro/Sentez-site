@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Code2, Copy, Download, ExternalLink, Eye, Loader2, Monitor, Play, RefreshCw, Smartphone, Square, Tablet, Trash2, X } from "lucide-react";
-import { buildPreviewDoc, canPreview, downloadText, type CodeFile } from "../lib/codeBlocks";
+import { Check, Code2, Copy, Download, ExternalLink, Eye, FolderArchive, Loader2, Monitor, Play, RefreshCw, Smartphone, Square, Tablet, Terminal, Trash2, X } from "lucide-react";
+import { buildPreviewDoc, canPreview, downloadText, downloadZip, runKind, type CodeFile } from "../lib/codeBlocks";
+import { buildJsRunDoc, type ConsoleLine } from "../lib/sandboxRun";
 import { copyText } from "../lib/utils";
 import { runPython, stopPython, type PyEvent } from "../lib/pyRunner";
 import { HighlightedCode } from "./Markdown";
@@ -32,12 +33,50 @@ export function CodePanel({ files, fileIndex, onFile, streaming, onClose }: Prop
   const previewable = canPreview(files);
   const startFile = files[Math.min(fileIndex, files.length - 1)];
   const startOnPreview = !!startFile && (startFile.lang === "html" || startFile.lang === "svg" || /^\s*(<!doctype html|<html[\s>])/i.test(startFile.code));
-  const [tab, setTab] = useState<"preview" | "code">(streaming || !previewable || !startOnPreview ? "code" : "preview");
+  const [tab, setTab] = useState<"preview" | "code" | "run">(streaming || !previewable || !startOnPreview ? "code" : "preview");
   const [device, setDevice] = useState<Device>("desktop");
   const [wrap, setWrap] = useState(false);
   const [copied, setCopied] = useState(false);
   const [reload, setReload] = useState(0);
   const prevStreaming = useRef(streaming);
+
+  // ---- Çalıştır sekmesi (JS tarayıcıda, Node ayrı sekmede) ----
+  const kind = runKind(files);
+  const [runDoc, setRunDoc] = useState<string | null>(null);
+  const [runId, setRunId] = useState(0);
+  const [running, setRunning] = useState(false);
+  const [outLines, setOutLines] = useState<ConsoleLine[]>([]);
+  const runFrame = useRef<HTMLIFrameElement>(null);
+  const runOutRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onMsg = (e: MessageEvent) => {
+      if (e.source !== runFrame.current?.contentWindow || !e.data?.sentez) return;
+      if (e.data.kind === "done") setRunning(false);
+      else setOutLines((l) => [...l, { kind: e.data.kind, text: String(e.data.text) }].slice(-500));
+    };
+    window.addEventListener("message", onMsg);
+    return () => window.removeEventListener("message", onMsg);
+  }, []);
+  useEffect(() => runOutRef.current?.scrollTo({ top: runOutRef.current.scrollHeight }), [outLines]);
+
+  const startRun = () => {
+    if (kind === "node") {
+      const id = Math.random().toString(36).slice(2, 10);
+      try {
+        localStorage.setItem(`sentez:run:${id}`, JSON.stringify(files.map((f) => ({ path: f.path, code: f.code }))));
+      } catch {
+        setOutLines([{ kind: "error", text: "Dosyalar tarayıcı deposuna sığmadı." }]);
+        return;
+      }
+      window.open(`/runner.html?id=${id}`, "_blank");
+      return;
+    }
+    setOutLines([]);
+    setRunning(true);
+    setRunDoc(buildJsRunDoc(files));
+    setRunId((n) => n + 1);
+  };
 
   // Python çalıştırma (Pyodide / WebAssembly, tarayıcıda)
   const [runState, setRunState] = useState<"idle" | "running">("idle");
@@ -143,6 +182,18 @@ export function CodePanel({ files, fileIndex, onFile, streaming, onClose }: Prop
             <Code2 size={14} />
             Kod
           </button>
+          {kind && !streaming && (
+            <button
+              onClick={() => setTab("run")}
+              className={cn(
+                "flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-sm transition-colors",
+                tab === "run" ? "bg-bg font-medium shadow-sm" : "text-muted hover:text-fg",
+              )}
+            >
+              <Terminal size={14} />
+              Çalıştır
+            </button>
+          )}
         </div>
         {streaming && (
           <span className="flex items-center gap-1.5 text-xs text-muted">
@@ -189,6 +240,11 @@ export function CodePanel({ files, fileIndex, onFile, streaming, onClose }: Prop
               {copied ? <Check size={15} /> : <Copy size={15} />}
             </button>
           )}
+          {files.length > 1 && (
+            <button onClick={() => void downloadZip(files)} title="Tüm dosyaları ZIP indir" aria-label="ZIP indir" className={iconBtn}>
+              <FolderArchive size={15} />
+            </button>
+          )}
           {runnable && (
             <button
               onClick={run}
@@ -213,7 +269,7 @@ export function CodePanel({ files, fileIndex, onFile, streaming, onClose }: Prop
         </div>
       </div>
 
-      {(tab === "code" || files.length > 1) && (
+      {(tab === "code" || (files.length > 1 && tab !== "run")) && (
         <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-line px-3 py-2 [&::-webkit-scrollbar]:hidden">
           {files.map((f, i) => (
             <button
@@ -227,7 +283,7 @@ export function CodePanel({ files, fileIndex, onFile, streaming, onClose }: Prop
                 i === fileIndex && tab === "code" ? "bg-surface font-medium ring-1 ring-line" : "text-muted hover:bg-hover hover:text-fg",
               )}
             >
-              {f.name}
+              {f.path}
             </button>
           ))}
           {tab === "code" && (
@@ -241,7 +297,40 @@ export function CodePanel({ files, fileIndex, onFile, streaming, onClose }: Prop
         </div>
       )}
 
-      {tab === "preview" ? (
+      {tab === "run" ? (
+        <div className="flex min-h-0 flex-1 flex-col bg-side">
+          <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2">
+            <button
+              onClick={startRun}
+              disabled={running}
+              className="flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-xs font-medium text-ink-fg transition-opacity hover:opacity-85 disabled:opacity-50"
+            >
+              {running ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />}
+              {kind === "node" ? "Node'da çalıştır" : "JavaScript'i çalıştır"}
+            </button>
+            <span className="text-xs text-muted">
+              {kind === "node"
+                ? "npm install + dev sunucusu, tarayıcıda (yeni sekme)"
+                : "İzole iframe'de çalışır"}
+            </span>
+            {outLines.length > 0 && (
+              <button onClick={() => setOutLines([])} className="ml-auto rounded-lg px-2 py-1 text-xs text-muted hover:bg-hover hover:text-fg">
+                Temizle
+              </button>
+            )}
+          </div>
+          <div ref={runOutRef} className="min-h-0 flex-1 overflow-auto p-3 font-mono text-[12.5px] leading-5">
+            {outLines.length === 0 && !running && <div className="text-muted">Çıktı burada görünür.</div>}
+            {outLines.map((l, i) => (
+              <div key={i} className={cn("whitespace-pre-wrap break-words", l.kind === "error" && "text-red-500", l.kind === "info" && "text-muted", l.kind === "result" && "text-muted")}>
+                {l.kind === "result" ? "→ " : ""}
+                {l.text}
+              </div>
+            ))}
+          </div>
+          {runDoc && <iframe key={runId} ref={runFrame} title="Çalıştırıcı" sandbox="allow-scripts" srcDoc={runDoc} className="hidden" />}
+        </div>
+      ) : tab === "preview" ? (
         <div className="min-h-0 flex-1 overflow-auto bg-surface p-0 md:p-3">
           {doc ? (
             <div className="mx-auto h-full transition-[max-width] duration-300" style={{ maxWidth: width }}>

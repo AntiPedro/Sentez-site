@@ -1,6 +1,7 @@
 /** Mesajdaki kod bloklarını çıkarır ve "site" önizlemesi için birleştirir. */
 
-export type CodeFile = { lang: string; code: string; name: string };
+/** name: dosya adı, path: klasörlü tam yol (proje dosyaları için) */
+export type CodeFile = { lang: string; code: string; name: string; path: string };
 
 const EXT: Record<string, string> = {
   javascript: "js", js: "js", typescript: "ts", ts: "ts", tsx: "tsx", jsx: "jsx", python: "py", py: "py",
@@ -15,7 +16,7 @@ export const extFor = (lang: string) => EXT[lang.toLowerCase()] ?? "txt";
 /** Markdown bileşeniyle aynı sırada kod bloklarını verir (akış sırasında kapanmamış blok da dahil). */
 export function extractCodeBlocks(text: string): CodeFile[] {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
-  const raw: { lang: string; code: string }[] = [];
+  const raw: { lang: string; code: string; before: string }[] = [];
   let i = 0;
   while (i < lines.length) {
     const fence = /^```\s*([\w+-]*)\s*$/.exec(lines[i]);
@@ -24,21 +25,30 @@ export function extractCodeBlocks(text: string): CodeFile[] {
       continue;
     }
     const buf: string[] = [];
+    let b = i - 1;
+    while (b >= 0 && !lines[b].trim()) b--;
+    const before = b >= 0 ? lines[b] : "";
     i++;
     while (i < lines.length && !/^```\s*$/.test(lines[i])) buf.push(lines[i++]);
     i++;
-    raw.push({ lang: fence[1], code: buf.join("\n") });
+    raw.push({ lang: fence[1], code: buf.join("\n"), before });
   }
   const used = new Map<string, number>();
+  const FILE_RE = /^[\w@.-]+(?:\/[\w@.-]+)*\.[a-z0-9]{1,6}$/i;
   return raw.map((b) => {
     const key = b.lang.toLowerCase();
     const first = b.code.split("\n", 1)[0] ?? "";
-    const hinted = /^\s*(?:<!--|\/\/|\/\*|#)\s*(?:dosya|file|filename)?:?\s*([\w./-]+\.[a-z0-9]{1,5})\b/i.exec(first)?.[1];
-    let name = hinted?.split("/").pop() ?? DEFAULT_NAME[key] ?? `kod.${extFor(key)}`;
-    const n = (used.get(name) ?? 0) + 1;
-    used.set(name, n);
-    if (n > 1) name = name.replace(/(\.[^.]*)?$/, `-${n}$1`);
-    return { lang: key, code: b.code, name };
+    let hinted = /^\s*(?:<!--|\/\/|\/\*|#)\s*(?:dosya|file|filename)?:?\s*([\w@./-]+\.[a-z0-9]{1,6})\b/i.exec(first)?.[1];
+    if (!hinted) {
+      // Kodun üstündeki satırda `src/App.jsx` / **package.json** / ### dosya.js gibi bir ad varsa onu kullan
+      const m = /^\s*(?:#{1,6}\s*|\*\*|\d+\.\s*)?(?:dosya:?\s*|file:?\s*)?[`*]*([\w@./-]+)[`*]*\s*:?\**\s*$/i.exec(b.before);
+      if (m && FILE_RE.test(m[1])) hinted = m[1];
+    }
+    let path = (hinted ?? DEFAULT_NAME[key] ?? `kod.${extFor(key)}`).replace(/^\.?\//, "");
+    const n = (used.get(path) ?? 0) + 1;
+    used.set(path, n);
+    if (n > 1) path = path.replace(/(\.[^.]*)?$/, `-${n}$1`);
+    return { lang: key, code: b.code, name: path.split("/").pop() as string, path };
   });
 }
 
@@ -87,6 +97,32 @@ export function buildPreviewDoc(files: CodeFile[]): string | null {
 
 export function downloadText(name: string, text: string, type = "text/plain;charset=utf-8") {
   const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** package.json varsa dosyalar bir Node projesi olarak çalıştırılabilir. */
+export function isNodeProject(files: CodeFile[]): boolean {
+  return files.some((f) => f.path === "package.json");
+}
+
+export type RunKind = "node" | "js" | null;
+export function runKind(files: CodeFile[]): RunKind {
+  if (isNodeProject(files)) return "node";
+  if (files.some((f) => (f.lang === "js" || f.lang === "javascript") && !isHtml(f))) return "js";
+  return null;
+}
+
+/** Tüm dosyaları klasör yapısıyla ZIP olarak indirir (jszip tembel yüklenir). */
+export async function downloadZip(files: CodeFile[], name = "proje.zip") {
+  const { default: JSZip } = await import("jszip");
+  const zip = new JSZip();
+  for (const f of files) zip.file(f.path, f.code);
+  const blob = await zip.generateAsync({ type: "blob" });
+  const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = name;

@@ -30,4 +30,14 @@ Sade, ferah (siyah-beyaz) bir yapay zeka sohbet arayüzü. React + Vite + Tailwi
 | **Web araması** | `+` → "Web'de ara". Vikipedi kaynaklı sonuçlar yanıtın altında listelenir. |
 | **Belgeden soru sorma** | PDF, DOCX, TXT, CSV, JSON, kod dosyası ekle; sorunla en alakalı bölümler modele gönderilir. |
 | **Kullanım sayacı** | Kenar çubuğunda günlük özet, Ayarlar → Kullanım'da 14 günlük grafik. |
+
+### Kod panelinde çalıştırma (sunucusuz)
+
+| Tür | Nasıl çalışır |
+| --- | --- |
+| **JavaScript** | Panelde **Çalıştır** sekmesi; izole iframe'de çalışır, `console.log` çıktısı panelde görünür. |
+| **Node / npm projesi** | Yanıtta `package.json` varsa **Node'da çalıştır** düğmesi çıkar. [WebContainers](https://webcontainers.io) ile `npm install` ve `npm run dev` tarayıcıda çalışır (`/runner.html`, yeni sekme). |
+| **Çok dosyalı proje** | Dosya adları klasör yoluyla algılanır (`src/App.jsx`), panelden ZIP olarak indirilir. |
+
+**Hosting notu:** Node çalıştırıcı yalnızca `/runner*` sayfasında `COOP: same-origin` ve `COEP: require-corp` başlıklarına ihtiyaç duyar; `netlify.toml` ve `vercel.json` içinde ayarlı, ana uygulama etkilenmez. WebContainers ticari kullanımda StackBlitz lisansı gerektirebilir.
 | **Python çalıştırma (WebAssembly)** | Python kod dosyası yan panelde açılınca **Çalıştır**'a bas. Pyodide ile tarayıcıda çalışır (sunucu yok); `print` çıktısı, matplotlib grafikleri ve eksik paketler için otomatik `pip` (micropip) desteklenir. İlk çalıştırmada ~10 MB indirilir. `input()` desteklenmez. |
