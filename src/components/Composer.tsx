@@ -297,18 +297,11 @@ export function Composer({
                 aria-expanded={menuOpen}
                 title="Ekle"
                 className={cn(
-                  "flex h-9 w-9 items-center justify-center rounded-full text-muted transition-[background-color,color,transform] duration-200 hover:bg-hover hover:text-fg active:scale-90",
+                  "flex h-9 w-9 items-center justify-center rounded-full text-muted transition-[background-color,color] duration-150 hover:bg-hover hover:text-fg",
                   menuOpen && "bg-hover text-fg",
                 )}
               >
-                <Plus
-                  size={19}
-                  strokeWidth={2}
-                  className={cn(
-                    "transition-transform duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)]",
-                    menuOpen && "rotate-45",
-                  )}
-                />
+                <Plus size={19} strokeWidth={2} />
               </button>
             }
           >
