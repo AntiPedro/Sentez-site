@@ -4,3 +4,10 @@
 
 [build.environment]
   NODE_VERSION = "22"
+
+# Node çalıştırıcı (WebContainer) çapraz-köken yalıtım ister; yalnızca bu sayfada
+[[headers]]
+  for = "/runner*"
+  [headers.values]
+    Cross-Origin-Opener-Policy = "same-origin"
+    Cross-Origin-Embedder-Policy = "require-corp"
