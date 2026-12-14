@@ -229,16 +229,7 @@ export default function App() {
             {active && <span className="truncate text-sm text-muted max-md:hidden">{active.title}</span>}
           </div>
           <div className="flex items-center gap-1">
-          <HeaderActions
-            chat={active ?? undefined}
-            enabled={settings.plugins ?? []}
-            onToggle={(id) =>
-              setSettings((s) => {
-                const list = s.plugins ?? [];
-                return { ...s, plugins: list.includes(id) ? list.filter((p) => p !== id) : [...list, id] };
-              })
-            }
-          />
+          <HeaderActions chat={active ?? undefined} />
           {!sidebarOpen && (
             <button
               onClick={() => openSettings()}

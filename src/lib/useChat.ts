@@ -6,7 +6,6 @@ import type { ErrorCode } from "./errors";
 import { ApiError, buildChatMessages, generateImage, resolveApiKey, streamChat } from "./api";
 import { modelThinks } from "./models";
 import { makeTitle, UNTITLED } from "./title";
-import { withPlugins } from "./plugins";
 
 const KEY = "sentez:conversations";
 const ACTIVE_KEY = "sentez:active";
@@ -146,7 +145,7 @@ export function useChat(opts: {
         streamChat({
           key,
           model: modelId,
-          messages: buildChatMessages(history, withPlugins(settings.systemPrompt, settings.plugins), settings.userName),
+          messages: buildChatMessages(history, settings.systemPrompt, settings.userName),
           effort,
           thinks: modelThinks(modelId),
           signal: ctrl.signal,
