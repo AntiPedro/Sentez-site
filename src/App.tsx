@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, BookOpen, Code2, Image as ImageIcon, MessageCircle, PanelLeft, Settings as SettingsIcon, SquareCode } from "lucide-react";
 import type { Effort, Settings } from "./types";
 import { greeting, loadJSON, saveJSON } from "./lib/utils";
@@ -10,7 +10,9 @@ import { Sidebar } from "./components/Sidebar";
 import { Composer } from "./components/Composer";
 import { MessageItem } from "./components/MessageItem";
 import { SearchModal } from "./components/SearchModal";
-import { SettingsModal, type SettingsTab } from "./components/SettingsModal";
+import type { SettingsTab } from "./components/SettingsModal";
+
+const SettingsModal = lazy(() => import("./components/SettingsModal").then((m) => ({ default: m.SettingsModal })));
 import { resolveApiKey } from "./lib/api";
 import { cn } from "./utils/cn";
 
@@ -335,6 +337,7 @@ export default function App() {
         />
       )}
       {settingsOpen && (
+        <Suspense fallback={null}>
         <SettingsModal
           settings={settings}
           onChange={setSettings}
@@ -346,6 +349,7 @@ export default function App() {
           onClearAll={chat.clearAll}
           onClose={() => setSettingsOpen(false)}
         />
+        </Suspense>
       )}
     </div>
   );

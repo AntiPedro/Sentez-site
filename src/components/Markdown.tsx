@@ -1,7 +1,33 @@
-import { Fragment, useState, type ReactNode } from "react";
-import { Check, Copy } from "lucide-react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Check, ChevronDown, ChevronUp, Copy, Download, Eye, WrapText } from "lucide-react";
+import type { HLJSApi } from "highlight.js";
 import { copyText } from "../lib/utils";
-import hljs from "highlight.js/lib/common";
+import { cn } from "../utils/cn";
+
+/** highlight.js ilk kod bloğunda yüklenir; açılış paketini küçük tutar. */
+let hljsPromise: Promise<HLJSApi> | null = null;
+const loadHljs = () => (hljsPromise ??= import("highlight.js/lib/common").then((m) => m.default));
+
+function useHljs() {
+  const [hljs, setHljs] = useState<HLJSApi | null>(null);
+  useEffect(() => {
+    let alive = true;
+    loadHljs().then((h) => alive && setHljs(h));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return hljs;
+}
+
+const EXT: Record<string, string> = {
+  javascript: "js", js: "js", typescript: "ts", ts: "ts", tsx: "tsx", jsx: "jsx", python: "py", py: "py",
+  html: "html", css: "css", json: "json", bash: "sh", sh: "sh", shell: "sh", sql: "sql", java: "java",
+  c: "c", cpp: "cpp", csharp: "cs", go: "go", rust: "rs", php: "php", ruby: "rb", yaml: "yml", yml: "yml",
+  markdown: "md", md: "md", xml: "xml", svg: "svg", kotlin: "kt", swift: "swift",
+};
+const PREVIEWABLE = new Set(["html", "svg"]);
+const COLLAPSE_AFTER = 24;
 
 function renderInline(text: string, keyPrefix: string): ReactNode[] {
   const out: ReactNode[] = [];
@@ -51,33 +77,96 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
 
 function CodeBlock({ code, lang }: { code: string; lang: string }) {
   const [copied, setCopied] = useState(false);
+  const [wrap, setWrap] = useState(false);
+  const [preview, setPreview] = useState(false);
+  const lines = code.split("\n").length;
+  const collapsible = lines > COLLAPSE_AFTER;
+  const [expanded, setExpanded] = useState(false);
+  const hljs = useHljs();
+  const key = lang.toLowerCase();
   // highlight.js kaynak metni kaçışlayarak HTML üretir.
-  const language = hljs.getLanguage(lang) ? lang : "";
-  const html = language ? hljs.highlight(code, { language }).value : null;
+  const language = hljs?.getLanguage(lang) ? lang : "";
+  const html = hljs && language ? hljs.highlight(code, { language }).value : null;
+  const canPreview = PREVIEWABLE.has(key);
+  const btn = "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 transition hover:bg-hover hover:text-fg";
+
+  const save = () => {
+    const url = URL.createObjectURL(new Blob([code], { type: "text/plain;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `kod.${EXT[key] ?? "txt"}`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const doc = key === "svg" ? `<!doctype html><body style="margin:0;display:grid;place-items:center;min-height:100vh">${code}</body>` : code;
+
   return (
     <div className="my-4 overflow-hidden rounded-2xl border border-line bg-side">
       <div className="flex items-center justify-between px-4 py-2 text-xs text-muted">
         <span className="font-medium">{lang || "kod"}</span>
-        <button
-          onClick={async () => {
-            if (await copyText(code)) {
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1500);
-            }
-          }}
-          className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 transition hover:bg-hover hover:text-fg"
-        >
-          {copied ? <Check size={13} /> : <Copy size={13} />}
-          {copied ? "Kopyalandı" : "Kopyala"}
-        </button>
+        <div className="flex items-center gap-0.5">
+          {canPreview && (
+            <button onClick={() => setPreview((v) => !v)} className={btn} aria-pressed={preview}>
+              <Eye size={13} />
+              {preview ? "Kod" : "Önizle"}
+            </button>
+          )}
+          {!preview && (
+            <button onClick={() => setWrap((v) => !v)} className={cn(btn, wrap && "text-fg")} aria-pressed={wrap} title="Satırları kaydır">
+              <WrapText size={13} />
+            </button>
+          )}
+          <button onClick={save} className={btn} title="Dosya olarak indir">
+            <Download size={13} />
+          </button>
+          <button
+            onClick={async () => {
+              if (await copyText(code)) {
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+              }
+            }}
+            className={btn}
+          >
+            {copied ? <Check size={13} /> : <Copy size={13} />}
+            {copied ? "Kopyalandı" : "Kopyala"}
+          </button>
+        </div>
       </div>
-      <pre className="overflow-x-auto px-4 pb-4 text-[13px] leading-relaxed">
-        {html === null ? (
-          <code className="font-mono">{code}</code>
-        ) : (
-          <code className="hljs font-mono" dangerouslySetInnerHTML={{ __html: html }} />
-        )}
-      </pre>
+      {preview ? (
+        <iframe
+          title="Önizleme"
+          sandbox="allow-scripts"
+          srcDoc={doc}
+          className="block h-96 w-full border-t border-line bg-white"
+        />
+      ) : (
+        <>
+          <pre
+            className={cn(
+              "px-4 pb-4 text-[13px] leading-relaxed",
+              wrap ? "whitespace-pre-wrap break-words" : "overflow-x-auto",
+              collapsible && !expanded && "max-h-[30rem] overflow-y-hidden",
+            )}
+          >
+            {html === null ? (
+              <code className="font-mono">{code}</code>
+            ) : (
+              <code className="hljs font-mono" dangerouslySetInnerHTML={{ __html: html }} />
+            )}
+          </pre>
+          {collapsible && (
+            <button
+              onClick={() => setExpanded((v) => !v)}
+              className="flex w-full items-center justify-center gap-1.5 border-t border-line py-2 text-xs text-muted transition hover:bg-hover hover:text-fg"
+            >
+              {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+              {expanded ? "Daralt" : `Tümünü göster (${lines} satır)`}
+            </button>
+          )}
+        </>
+      )}
     </div>
   );
 }
