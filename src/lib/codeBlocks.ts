@@ -109,10 +109,9 @@ export function isNodeProject(files: CodeFile[]): boolean {
   return files.some((f) => f.path === "package.json");
 }
 
-export type RunKind = "node" | "js" | "python" | null;
+export type RunKind = "node" | "js" | null;
 export function runKind(files: CodeFile[]): RunKind {
   if (isNodeProject(files)) return "node";
-  if (files.some((f) => f.lang === "python" || f.lang === "py")) return "python";
   if (files.some((f) => (f.lang === "js" || f.lang === "javascript") && !isHtml(f))) return "js";
   return null;
 }

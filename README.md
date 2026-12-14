@@ -36,8 +36,8 @@ Sade, ferah (siyah-beyaz) bir yapay zeka sohbet arayüzü. React + Vite + Tailwi
 | Tür | Nasıl çalışır |
 | --- | --- |
 | **JavaScript** | Panelde **Çalıştır** sekmesi; izole iframe'de çalışır, `console.log` çıktısı panelde görünür. |
-| **Python** | Pyodide (WebAssembly) ile tarayıcıda; `numpy`, `pandas` gibi paketler importlardan otomatik yüklenir. |
 | **Node / npm projesi** | Yanıtta `package.json` varsa **Node'da çalıştır** düğmesi çıkar. [WebContainers](https://webcontainers.io) ile `npm install` ve `npm run dev` tarayıcıda çalışır (`/runner.html`, yeni sekme). |
 | **Çok dosyalı proje** | Dosya adları klasör yoluyla algılanır (`src/App.jsx`), panelden ZIP olarak indirilir. |
 
 **Hosting notu:** Node çalıştırıcı yalnızca `/runner*` sayfasında `COOP: same-origin` ve `COEP: require-corp` başlıklarına ihtiyaç duyar; `netlify.toml` ve `vercel.json` içinde ayarlı, ana uygulama etkilenmez. WebContainers ticari kullanımda StackBlitz lisansı gerektirebilir.
+| **Python çalıştırma (WebAssembly)** | Python kod dosyası yan panelde açılınca **Çalıştır**'a bas. Pyodide ile tarayıcıda çalışır (sunucu yok); `print` çıktısı, matplotlib grafikleri ve eksik paketler için otomatik `pip` (micropip) desteklenir. İlk çalıştırmada ~10 MB indirilir. `input()` desteklenmez. |
