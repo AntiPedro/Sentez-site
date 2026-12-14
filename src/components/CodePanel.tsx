@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Code2, Copy, Download, ExternalLink, Eye, Loader2, Monitor, RefreshCw, Smartphone, Tablet, X } from "lucide-react";
+import { Check, Code2, Copy, Download, ExternalLink, Eye, Loader2, Monitor, Play, RefreshCw, Smartphone, Square, Tablet, Trash2, X } from "lucide-react";
 import { buildPreviewDoc, canPreview, downloadText, type CodeFile } from "../lib/codeBlocks";
 import { copyText } from "../lib/utils";
+import { runPython, stopPython, type PyEvent } from "../lib/pyRunner";
 import { HighlightedCode } from "./Markdown";
 import { cn } from "../utils/cn";
 
@@ -12,6 +13,9 @@ type Props = {
   streaming: boolean;
   onClose: () => void;
 };
+
+type OutLine = { kind: "out" | "err" | "info"; text: string } | { kind: "img"; text: string };
+const isPython = (lang: string) => lang === "python" || lang === "py";
 
 type Device = "desktop" | "tablet" | "mobile";
 const DEVICES: { id: Device; icon: typeof Monitor; label: string; width: string }[] = [
@@ -34,6 +38,16 @@ export function CodePanel({ files, fileIndex, onFile, streaming, onClose }: Prop
   const [copied, setCopied] = useState(false);
   const [reload, setReload] = useState(0);
   const prevStreaming = useRef(streaming);
+
+  // Python çalıştırma (Pyodide / WebAssembly, tarayıcıda)
+  const [runState, setRunState] = useState<"idle" | "running">("idle");
+  const [status, setStatus] = useState("");
+  const [output, setOutput] = useState<OutLine[]>([]);
+  const outRef = useRef<HTMLDivElement>(null);
+  useEffect(() => () => stopPython(), []);
+  useEffect(() => {
+    outRef.current?.scrollTo({ top: outRef.current.scrollHeight });
+  }, [output]);
 
   // Yazma bitince önizlemeye geç, yeniden yazılırsa koda dön
   useEffect(() => {
@@ -80,6 +94,29 @@ export function CodePanel({ files, fileIndex, onFile, streaming, onClose }: Prop
   };
 
   const lines = file.code ? file.code.split("\n").length : 0;
+  const runnable = isPython(file.lang);
+
+  const run = () => {
+    if (runState === "running") {
+      stopPython();
+      return;
+    }
+    setOutput([]);
+    setRunState("running");
+    setStatus("Başlatılıyor…");
+    const onEvent = (e: PyEvent) => {
+      if (e.type === "status") setStatus(e.text);
+      else if (e.type === "out") setOutput((o) => [...o, { kind: "out", text: e.text }]);
+      else if (e.type === "err") setOutput((o) => [...o, { kind: "err", text: e.text }]);
+      else if (e.type === "img") setOutput((o) => [...o, { kind: "img", text: e.text }]);
+      else if (e.type === "error") setOutput((o) => [...o, { kind: "err", text: e.text }]);
+      else if (e.type === "stopped") setOutput((o) => [...o, { kind: "info", text: "Durduruldu." }]);
+    };
+    runPython(file.code, onEvent).then(() => {
+      setRunState("idle");
+      setStatus("");
+    });
+  };
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-bg">
@@ -152,6 +189,21 @@ export function CodePanel({ files, fileIndex, onFile, streaming, onClose }: Prop
               {copied ? <Check size={15} /> : <Copy size={15} />}
             </button>
           )}
+          {runnable && (
+            <button
+              onClick={run}
+              disabled={streaming}
+              title={runState === "running" ? "Durdur" : "Python'u çalıştır"}
+              aria-label={runState === "running" ? "Durdur" : "Çalıştır"}
+              className={cn(
+                "mr-1 flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition-colors disabled:opacity-40",
+                runState === "running" ? "bg-hover text-fg" : "bg-fg text-bg hover:opacity-90",
+              )}
+            >
+              {runState === "running" ? <Square size={13} /> : <Play size={13} />}
+              <span className="max-sm:hidden">{runState === "running" ? "Durdur" : "Çalıştır"}</span>
+            </button>
+          )}
           <button onClick={download} title="İndir" aria-label="İndir" className={iconBtn}>
             <Download size={15} />
           </button>
@@ -208,6 +260,35 @@ export function CodePanel({ files, fileIndex, onFile, streaming, onClose }: Prop
       ) : (
         <div ref={codeRef} className="min-h-0 flex-1 overflow-auto bg-side">
           <HighlightedCode code={file.code} lang={file.lang} wrap={wrap} />
+        </div>
+      )}
+
+      {runnable && tab === "code" && (runState === "running" || output.length > 0) && (
+        <div className="flex max-h-[45%] min-h-[96px] shrink-0 flex-col border-t border-line bg-surface">
+          <div className="flex items-center justify-between px-4 py-1.5 text-[11px] text-muted">
+            <span className="flex items-center gap-1.5 font-medium">
+              {runState === "running" && <Loader2 size={12} className="animate-spin" />}
+              {runState === "running" ? status : "Çıktı"}
+            </span>
+            {runState === "idle" && (
+              <button onClick={() => setOutput([])} className="flex items-center gap-1 hover:text-fg" title="Çıktıyı temizle">
+                <Trash2 size={12} />
+                Temizle
+              </button>
+            )}
+          </div>
+          <div ref={outRef} className="min-h-0 flex-1 overflow-auto px-4 pb-3 font-mono text-[12.5px] leading-relaxed">
+            {output.map((l, i) =>
+              l.kind === "img" ? (
+                <img key={i} src={l.text} alt="Grafik çıktısı" className="my-2 max-w-full rounded-lg bg-white ring-1 ring-line" />
+              ) : (
+                <div key={i} className={cn("whitespace-pre-wrap break-words", l.kind === "err" && "text-red-500", l.kind === "info" && "text-muted")}>
+                  {l.text}
+                </div>
+              ),
+            )}
+            {runState === "idle" && output.length === 0 && <span className="text-muted">Çıktı yok.</span>}
+          </div>
         </div>
       )}
 

@@ -30,3 +30,4 @@ Sade, ferah (siyah-beyaz) bir yapay zeka sohbet arayüzü. React + Vite + Tailwi
 | **Web araması** | `+` → "Web'de ara". Vikipedi kaynaklı sonuçlar yanıtın altında listelenir. |
 | **Belgeden soru sorma** | PDF, DOCX, TXT, CSV, JSON, kod dosyası ekle; sorunla en alakalı bölümler modele gönderilir. |
 | **Kullanım sayacı** | Kenar çubuğunda günlük özet, Ayarlar → Kullanım'da 14 günlük grafik. |
+| **Python çalıştırma (WebAssembly)** | Python kod dosyası yan panelde açılınca **Çalıştır**'a bas. Pyodide ile tarayıcıda çalışır (sunucu yok); `print` çıktısı, matplotlib grafikleri ve eksik paketler için otomatik `pip` (micropip) desteklenir. İlk çalıştırmada ~10 MB indirilir. `input()` desteklenmez. |
