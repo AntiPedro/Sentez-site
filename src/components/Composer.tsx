@@ -165,8 +165,8 @@ export function Composer({
         if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
       }}
       className={cn(
-        "rounded-[28px] border border-line bg-surface/70 p-3 transition-[border-color,background-color] duration-300 focus-within:border-muted/50 focus-within:bg-surface",
-        drag && "border-fg bg-surface",
+        "group relative rounded-3xl border border-line bg-panel p-2 transition-[border-color] duration-300 ease-out focus-within:border-muted/60",
+        drag && "border-dashed border-fg",
       )}
     >
       {notice && (
@@ -254,10 +254,10 @@ export function Composer({
           }
         }}
         placeholder={dictation.listening ? "Dinliyorum… konuş" : isImage ? "Oluşturmak istediğin görseli anlat…" : "Bir mesaj yaz…"}
-        className="block max-h-[220px] w-full resize-none bg-transparent px-3 pb-2 pt-2 text-[15px] leading-6 outline-none placeholder:text-muted"
+        className="block max-h-[220px] w-full resize-none bg-transparent px-3 pb-1 pt-2.5 text-[15px] leading-6 outline-none placeholder:text-muted"
       />
 
-      <div className="mt-1 flex items-center justify-between gap-2">
+      <div className="mt-1 flex items-center justify-between gap-2 border-t border-line/60 px-1 pt-2">
         <div className="flex min-w-0 items-center gap-1.5">
           <input
             ref={fileRef}
@@ -290,7 +290,7 @@ export function Composer({
                 aria-label="Ekle"
                 aria-expanded={menuOpen}
                 title="Ekle"
-                className="flex h-9 w-9 items-center justify-center rounded-full ring-1 ring-line transition-colors duration-150 hover:bg-hover"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-muted transition-colors duration-150 hover:bg-hover hover:text-fg"
               >
                 <Plus size={18} className={cn("transition-transform duration-300 ease-smooth", menuOpen && "rotate-[135deg]")} />
               </button>
@@ -373,8 +373,8 @@ export function Composer({
               aria-pressed={dictation.listening}
               title={dictation.listening ? "Dinlemeyi durdur" : "Sesli giriş"}
               className={cn(
-                "relative flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-150",
-                dictation.listening ? "bg-red-500 text-white" : "text-muted ring-1 ring-line hover:bg-hover hover:text-fg",
+                "relative flex h-8 w-8 items-center justify-center rounded-full transition-colors duration-150",
+                dictation.listening ? "bg-red-500 text-white" : "text-muted hover:bg-hover hover:text-fg",
               )}
             >
               {dictation.listening && <span className="absolute inset-0 animate-ping rounded-full bg-red-500/40" />}
@@ -387,7 +387,7 @@ export function Composer({
               onClick={onStop}
               aria-label="Durdur"
               title="Durdur"
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-ink text-ink-fg transition hover:opacity-85"
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-ink text-ink-fg transition duration-150 hover:opacity-90 active:scale-95"
             >
               <Square size={13} fill="currentColor" />
             </button>
@@ -397,7 +397,7 @@ export function Composer({
               disabled={!canSend}
               aria-label="Gönder"
               title="Gönder"
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-ink text-ink-fg transition hover:opacity-85 disabled:bg-hover disabled:text-muted"
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-ink text-ink-fg transition duration-150 hover:scale-105 hover:opacity-90 active:scale-95 disabled:bg-hover disabled:text-muted disabled:hover:scale-100"
             >
               <ArrowUp size={17} />
             </button>
