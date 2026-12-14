@@ -7,6 +7,7 @@ import { ApiError, buildChatMessages, generateImage, resolveApiKey, streamChat }
 import { modelThinks } from "./models";
 import { makeTitle, UNTITLED } from "./title";
 import { webSearch } from "./webSearch";
+import { runAgent } from "./agent";
 
 const KEY = "sentez:conversations";
 const ACTIVE_KEY = "sentez:active";
@@ -16,9 +17,10 @@ function loadConvs(): Conversation[] {
   if (!Array.isArray(list)) return [];
   return list.map((c) => ({
     ...c,
-    messages: (c.messages ?? []).map((m) =>
-      m.status === "streaming" ? { ...m, status: "stopped" as const } : m,
-    ),
+    messages: (c.messages ?? []).map((m) => {
+      const x = m.files ? { ...m, files: undefined } : m;
+      return x.status === "streaming" ? { ...x, status: "stopped" as const } : x;
+    }),
   }));
 }
 
@@ -63,6 +65,7 @@ export function useChat(opts: {
   isImage: boolean;
   effort: Effort;
   webSearch: boolean;
+  agent: boolean;
   onUsage: (u: Partial<UsageDay>) => void;
   onDone?: (id: string, content: string) => void;
 }) {
@@ -141,8 +144,9 @@ export function useChat(opts: {
   /** Gerçek Sentez API'sine istek atar (sohbet: SSE akışı, görsel: images/generations). */
   const runLive = useCallback(
     (convId: string, history: Message[], key: string) => {
-      const { modelId, isImage, settings, effort, webSearch: wantWeb, onUsage, onDone } = optsRef.current;
-      const doSearch = wantWeb && !isImage;
+      const { modelId, isImage, settings, effort, webSearch: wantWeb, agent: wantAgent, onUsage, onDone } = optsRef.current;
+      const doAgent = wantAgent && !isImage;
+      const doSearch = wantWeb && !isImage && !doAgent;
       const query = [...history].reverse().find((m) => m.role === "user")?.content ?? "";
       const msgId = uid();
       const msg: Message = {
@@ -229,6 +233,36 @@ export function useChat(opts: {
           sources,
         });
         inChars = messageChars(messages);
+        if (doAgent) {
+          const atts = history.flatMap((m) => m.attachments ?? []);
+          const files: { name: string; url: string }[] = [];
+          const text = await runAgent({
+            key,
+            model: modelId,
+            messages,
+            effort,
+            thinks: modelThinks(modelId),
+            signal: ctrl.signal,
+            settings,
+            attachments: atts,
+            onReasoning: (t) => {
+              rText += t;
+              schedule();
+            },
+            onText: (t) => {
+              cText = t;
+              schedule();
+            },
+            onSteps: (steps) => patchMessage(convId, msgId, { steps }),
+            onFile: (f) => {
+              files.push(f);
+              patchMessage(convId, msgId, { files: files.slice() });
+            },
+          });
+          cText = text;
+          end({ status: cText || rText ? "done" : "error", ...(cText || rText ? {} : { error: "unknown" }) });
+          return;
+        }
         await streamChat({
           key,
           model: modelId,

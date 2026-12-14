@@ -432,6 +432,38 @@ function ApiTab({
         </div>
       </Section>
 
+      <Section title="Ajan modu (GitHub)" desc="Sunucusuz: her şey tarayıcında çalışır. Token yalnızca bu tarayıcıda saklanır ve sadece api.github.com'a gönderilir. Sadece gerekli repoya yetkili (fine-grained) bir token kullan; yazma işlemleri için ajan her seferinde onay ister.">
+        <div className="space-y-3 py-4">
+          <input
+            type="password"
+            value={settings.githubToken}
+            onChange={(e) => set("githubToken", e.target.value.trim())}
+            placeholder="GitHub token (github_pat_…)"
+            autoComplete="off"
+            spellCheck={false}
+            className={cn(inputCls, "font-mono")}
+          />
+          <input
+            type="text"
+            value={settings.githubRepo}
+            onChange={(e) => set("githubRepo", e.target.value.trim())}
+            placeholder="Varsayılan repo: sahip/ad"
+            autoComplete="off"
+            spellCheck={false}
+            className={cn(inputCls, "font-mono")}
+          />
+          <input
+            type="password"
+            value={settings.searchKey}
+            onChange={(e) => set("searchKey", e.target.value.trim())}
+            placeholder="Tavily anahtarı (isteğe bağlı, daha iyi web araması)"
+            autoComplete="off"
+            spellCheck={false}
+            className={cn(inputCls, "font-mono")}
+          />
+        </div>
+      </Section>
+
       <Section title="Modeller">
         <Row
           title={status === "ok" ? `${models.length} model kullanılabilir` : status === "error" ? "Model listesi alınamadı" : "Modeller yükleniyor…"}
