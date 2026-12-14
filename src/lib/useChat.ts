@@ -72,6 +72,8 @@ export function useChat(opts: {
     return id;
   });
   const [streaming, setStreaming] = useState<Streaming>(null);
+  /** Klasörün "+" düğmesiyle açılan yeni sohbetin gireceği klasör */
+  const [pendingFolderId, setPendingFolderId] = useState<string | null>(null);
   const cancelRef = useRef<(() => void) | null>(null);
   const optsRef = useRef(opts);
   optsRef.current = opts;
@@ -348,8 +350,9 @@ export function useChat(opts: {
     [patchMessage, failWith, runLive],
   );
 
-  const newChat = useCallback(() => {
+  const newChat = useCallback((folderId?: string | null) => {
     setActiveId(null);
+    setPendingFolderId(folderId ?? null);
   }, []);
 
   const send = useCallback(
@@ -376,9 +379,11 @@ export function useChat(opts: {
           messages: [userMsg],
           createdAt: now,
           updatedAt: now,
+          folderId: pendingFolderId,
         };
         setConvs((prev) => [conv, ...prev]);
         setActiveId(convId);
+        setPendingFolderId(null);
       } else {
         const id = convId;
         setConvs((prev) =>
@@ -480,7 +485,10 @@ export function useChat(opts: {
     setActiveId(null);
   }, []);
 
-  const selectConversation = useCallback((id: string) => setActiveId(id), []);
+  const selectConversation = useCallback((id: string) => {
+    setActiveId(id);
+    setPendingFolderId(null);
+  }, []);
 
   const patchConv = useCallback((id: string, patch: Partial<Conversation>) => {
     setConvs((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
@@ -534,6 +542,7 @@ export function useChat(opts: {
     convs,
     active,
     activeId: active?.id ?? null,
+    pendingFolderId: active ? null : pendingFolderId,
     streaming,
     send,
     stop,

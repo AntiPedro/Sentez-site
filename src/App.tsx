@@ -306,6 +306,11 @@ export default function App() {
           chat.newChat();
           if (isMobile()) setSidebarOpen(false);
         }}
+        pendingFolderId={chat.pendingFolderId}
+        onNewInFolder={(folderId) => {
+          chat.newChat(folderId);
+          if (isMobile()) setSidebarOpen(false);
+        }}
         onSelect={(id) => {
           chat.selectConversation(id);
           if (isMobile()) setSidebarOpen(false);
