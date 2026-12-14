@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, ChevronRight } from "lucide-react";
+import { useMemo, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import type { ApiModel, Effort } from "../types";
-import { isImageModel, prettyName } from "../lib/models";
+import { isImageModel, modelFamily, prettyName } from "../lib/models";
 import { Popover } from "./Popover";
 import { EffortKnob } from "./EffortKnob";
+import { ModelDrum, type DrumItem } from "./ModelDrum";
 import { cn } from "../utils/cn";
 
 export const EFFORTS: { value: Effort; label: string; badge?: string }[] = [
@@ -20,144 +21,81 @@ type Props = {
   onEffort: (e: Effort) => void;
 };
 
-type Sub = "effort" | "model" | null;
+const FAMILY_ORDER = ["snap", "wave", "flow", "foto", "other"] as const;
+const FAMILY_LABEL: Record<string, string> = { snap: "Snap", wave: "Wave", flow: "Flow", foto: "Foto", other: "Diğer" };
+
+/** Her modele kısa bir sıfat ve açıklama. */
+const INFO: Record<string, [string, string]> = {
+  "snap-1": ["Anlık", "Basit işler için neredeyse anında yanıt"],
+  "wave-1": ["Akıcı", "Doğal, akıcı yazı ve sohbet"],
+  "wave-2": ["Yaratıcı", "Fikir, taslak ve hikâye yazımı"],
+  "flow-1": ["Hızlı", "En düşük maliyetle hızlı yanıtlar"],
+  "flow-2": ["Seri", "Daha fazla ayrıntıyla çevik yanıtlar"],
+  "flow-3": ["Dengeli", "Çoğu iş için günlük varsayılan"],
+  "foto-1": ["Görsel", "Metinden görsel oluşturur"],
+};
+
+const infoFor = (id: string): [string, string] => {
+  const key = id.replace(/^sentez-/, "").replace(/^fotosentez/, "foto");
+  return INFO[key] ?? ["", ""];
+};
+
+const num = (id: string) => Number(/(\d+)(?!.*\d)/.exec(id)?.[1] ?? 0);
 
 export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Props) {
   const [open, setOpen] = useState(false);
-  const [sub, setSub] = useState<Sub>(null);
-  const [flyRight, setFlyRight] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const closeTimer = useRef<number | undefined>(undefined);
 
   const selectedImage = isImageModel(models.find((m) => m.id === selected));
   const effortLabel = EFFORTS.find((e) => e.value === effort)?.label;
 
-  // Tüm modeller tek listede, sırayla; görsel modeller en sonda.
-  const sorted = useMemo(
-    () => [...models].sort((a, b) => Number(isImageModel(a)) - Number(isImageModel(b))),
-    [models],
-  );
+  // Aileye göre gruplanmış modeller (Snap / Wave / Flow / Foto)
+  const series = useMemo(() => {
+    const map = new Map<string, ApiModel[]>();
+    for (const m of models) {
+      const f = modelFamily(m.id);
+      map.set(f, [...(map.get(f) ?? []), m]);
+    }
+    return FAMILY_ORDER.filter((f) => map.has(f)).map((f) => ({
+      id: f as string,
+      label: FAMILY_LABEL[f],
+      models: map.get(f)!.sort((a, b) => num(a.id) - num(b.id) || a.id.localeCompare(b.id)),
+    }));
+  }, [models]);
 
-  const close = () => {
-    setOpen(false);
-    setSub(null);
+  const currentSeries = series.find((s) => s.models.some((m) => m.id === selected)) ?? series[0];
+  const list = currentSeries?.models ?? [];
+  const index = Math.max(0, list.findIndex((m) => m.id === selected));
+
+  const items: DrumItem[] = list.map((m) => {
+    const [sub] = infoFor(m.id);
+    return { key: m.id, label: prettyName(m.id), sub };
+  });
+
+  const switchSeries = (id: string) => {
+    if (id === currentSeries?.id) return;
+    const next = series.find((s) => s.id === id);
+    if (!next) return;
+    const def = next.models[Math.ceil((next.models.length - 1) / 2)];
+    if (def) onSelect(def.id);
   };
 
-  useEffect(() => () => window.clearTimeout(closeTimer.current), []);
-
-  const hoverSub = (s: Sub) => {
-    window.clearTimeout(closeTimer.current);
-    // Sağda yer varsa yan menü sağa, yoksa sola açılır.
-    const rect = rootRef.current?.getBoundingClientRect();
-    if (rect) setFlyRight(rect.right + 268 < window.innerWidth);
-    setSub(s);
-  };
-  const leaveSub = () => {
-    window.clearTimeout(closeTimer.current);
-    closeTimer.current = window.setTimeout(() => setSub(null), 160);
-  };
-
-  const modelRow = (m: ApiModel, index: number) => {
-    const active = selected === m.id;
-    return (
-      <button
-        key={`${m.id}-${open}`}
-        style={{ animationDelay: `${40 + index * 30}ms` }}
-        onClick={() => {
-          onSelect(m.id);
-          close();
-        }}
-        className={cn(
-          "flex w-full items-center justify-between gap-4 rounded-xl px-3 py-2 text-left text-sm transition-colors duration-150 hover:bg-hover",
-          open && "animate-row-in",
-          active && "bg-surface",
-        )}
-      >
-        <span className="truncate">{prettyName(m.id)}</span>
-        <Check
-          size={15}
-          className={cn("shrink-0 transition-all duration-200", active ? "scale-100 opacity-100" : "scale-50 opacity-0")}
-        />
-      </button>
-    );
-  };
-
-  const effortKnob = <EffortKnob value={effort} onChange={onEffort} />;
-
-  // Masaüstü: ana menünün soluna açılan alt menü
-  const flyout = (visible: boolean, children: React.ReactNode, width: string) => (
-    <div
-      inert={!visible}
-      onMouseEnter={() => visible && window.clearTimeout(closeTimer.current)}
-      className={cn(
-        "absolute bottom-0 z-40 hidden rounded-2xl border border-line bg-panel p-1.5 shadow-[var(--c-shadow)] sm:block",
-        flyRight ? "left-full ml-3 origin-bottom-left" : "right-full mr-3 origin-bottom-right",
-        "transition-[opacity,transform] duration-200 ease-out-soft",
-        visible ? "translate-x-0 scale-100 opacity-100" : "pointer-events-none scale-95 opacity-0",
-        width,
-      )}
-    >
-      <div className="max-h-[70vh] overflow-y-auto">{children}</div>
-    </div>
-  );
-
-  // Mobil: satırın altında açılan iç içe liste
-  const inline = (key: Exclude<Sub, null>, children: React.ReactNode) => (
-    <div
-      className={cn(
-        "grid transition-[grid-template-rows,opacity] duration-300 ease-smooth sm:hidden",
-        sub === key ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
-      )}
-    >
-      <div className="overflow-hidden" inert={sub !== key}>
-        <div className="ml-2 border-l border-line pl-1 pt-0.5">{children}</div>
-      </div>
-    </div>
-  );
-
-  const subRow = (key: Exclude<Sub, null>, label: string, value?: string, disabled?: boolean) => {
-    const isOpen = sub === key;
-    return (
-      <button
-        onClick={() => hoverSub(sub === key ? null : key)}
-        onMouseEnter={() => hoverSub(key)}
-        disabled={disabled}
-        aria-haspopup="menu"
-        aria-expanded={isOpen}
-        className={cn(
-          "flex w-full items-center justify-between gap-4 rounded-xl px-3 py-2 text-left text-sm transition-colors duration-150 hover:bg-hover disabled:pointer-events-none disabled:opacity-40",
-          isOpen && "bg-hover",
-        )}
-      >
-        <span>{label}</span>
-        <span className="flex items-center gap-1 text-muted">
-          {value}
-          <ChevronRight
-            size={15}
-            className={cn("transition-transform duration-300 ease-smooth", isOpen && "rotate-90 sm:rotate-0")}
-          />
-        </span>
-      </button>
-    );
-  };
+  const current = list[index];
+  const desc = current ? infoFor(current.id)[1] : "";
 
   return (
     <Popover
       open={open}
-      onClose={close}
+      onClose={() => setOpen(false)}
       align="right"
-      className="w-64 rounded-2xl"
+      className="w-[19.5rem] max-w-[calc(100vw-2rem)] rounded-2xl !p-3"
       bouncy
       trigger={
         <button
-          onClick={() => {
-            setOpen((o) => !o);
-            setSub(null);
-          }}
-          aria-haspopup="menu"
+          onClick={() => setOpen((o) => !o)}
+          aria-haspopup="dialog"
           aria-expanded={open}
           className={cn(
-            "inline-flex h-9 max-w-[190px] items-center gap-1.5 rounded-full border border-line bg-bg px-3.5 active:scale-95 text-[13px] font-medium transition duration-150 hover:bg-hover sm:max-w-none",
+            "inline-flex h-9 max-w-[190px] items-center gap-1.5 rounded-full border border-line bg-bg px-3.5 text-[13px] font-medium transition duration-150 hover:bg-hover active:scale-95 sm:max-w-none",
             open && "bg-hover",
           )}
         >
@@ -170,21 +108,49 @@ export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Pr
         </button>
       }
     >
-      <div ref={rootRef} onMouseLeave={leaveSub}>
-        <div className="relative">
-          {subRow("model", "Model", prettyName(selected))}
-          {flyout(sub === "model", sorted.map(modelRow), "w-56")}
-          {inline("model", sorted.map(modelRow))}
-        </div>
-
-        <div className="mx-2 my-1 h-px bg-line" />
-
-        <div className="relative">
-          {subRow("effort", "Çaba", effortLabel, selectedImage)}
-          {!selectedImage && flyout(sub === "effort", effortKnob, "w-56")}
-          {!selectedImage && inline("effort", effortKnob)}
+      <div className="mb-3 flex items-center justify-between">
+        <span className="text-sm font-semibold">Model</span>
+        <div role="radiogroup" aria-label="Model serisi" className="inline-flex rounded-[9px] bg-surface p-0.5">
+          {series.map((s) => (
+            <button
+              key={s.id}
+              role="radio"
+              aria-checked={s.id === currentSeries?.id}
+              onClick={() => switchSeries(s.id)}
+              className={cn(
+                "rounded-[7px] px-2.5 py-1 text-xs transition-colors",
+                s.id === currentSeries?.id ? "bg-bg font-medium text-fg shadow-sm ring-1 ring-line" : "text-muted hover:text-fg",
+              )}
+            >
+              {s.label}
+            </button>
+          ))}
         </div>
       </div>
+
+      {items.length > 0 && (
+        <ModelDrum
+          key={currentSeries?.id}
+          items={items}
+          index={index}
+          active={open}
+          onChange={(i) => list[i] && onSelect(list[i].id)}
+        />
+      )}
+
+      <div className="mt-3 flex items-baseline justify-between gap-3">
+        <b className="whitespace-nowrap text-sm font-semibold">{prettyName(selected)}</b>
+        <span className="text-right text-xs text-muted">{desc}</span>
+      </div>
+      <p className="mt-2 text-xs text-muted">Sürükle, fırlat, kaydır ya da ok tuşlarını kullan.</p>
+
+      {!selectedImage && (
+        <>
+          <div className="my-3 h-px bg-line" />
+          <div className="mb-1 text-sm font-semibold">Çaba</div>
+          <EffortKnob value={effort} onChange={onEffort} />
+        </>
+      )}
     </Popover>
   );
 }

@@ -1,9 +1,10 @@
 import { Fragment, useContext, useEffect, useState, type ReactNode } from "react";
-import { Check, ChevronDown, ChevronUp, Copy, Download, Eye, PanelRightOpen, WrapText } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, ChevronRight, Copy, Download, Eye, FileCode2, Loader2, PanelRightOpen, WrapText } from "lucide-react";
 import type { HLJSApi } from "highlight.js";
 import { copyText } from "../lib/utils";
 import { cn } from "../utils/cn";
 import { CodePanelContext } from "../lib/codePanel";
+import { extractCodeBlocks } from "../lib/codeBlocks";
 
 /** highlight.js ilk kod bloğunda yüklenir; açılış paketini küçük tutar. */
 let hljsPromise: Promise<HLJSApi> | null = null;
@@ -292,9 +293,53 @@ function parse(src: string): Block[] {
   return blocks;
 }
 
-export function Markdown({ text, messageId }: { text: string; messageId?: string }) {
+/** Sohbette kod yerine dosya kartı: tıklayınca sağ panelde açılır. */
+function CodeFileCard({
+  name,
+  lang,
+  lines,
+  writing,
+  active,
+  onOpen,
+}: {
+  name: string;
+  lang: string;
+  lines: number;
+  writing: boolean;
+  active: boolean;
+  onOpen: () => void;
+}) {
+  return (
+    <button
+      onClick={onOpen}
+      className={cn(
+        "group my-3 flex w-full max-w-md items-center gap-3 rounded-2xl border bg-side px-3.5 py-3 text-left transition hover:bg-hover active:scale-[0.99]",
+        active ? "border-fg/40" : "border-line",
+      )}
+    >
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-bg ring-1 ring-line">
+        {writing ? <Loader2 size={17} className="animate-spin text-muted" /> : <FileCode2 size={18} />}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium">{name}</span>
+        <span className="block truncate text-xs text-muted">
+          {writing ? "Yazılıyor…" : `${(lang || "kod").toUpperCase()} · ${lines} satır`}
+        </span>
+      </span>
+      <span className="flex items-center gap-0.5 text-xs text-muted transition group-hover:text-fg">
+        <span className="max-sm:hidden">{active ? "Açık" : "Aç"}</span>
+        <ChevronRight size={15} />
+      </span>
+    </button>
+  );
+}
+
+export function Markdown({ text, messageId, streaming }: { text: string; messageId?: string; streaming?: boolean }) {
   const blocks = parse(text);
   const panel = useContext(CodePanelContext);
+  const asCards = !!(panel && messageId);
+  const files = asCards ? extractCodeBlocks(text) : [];
+  const fenceOpen = (text.match(/^```/gm) ?? []).length % 2 === 1;
   let codeIndex = 0;
   return (
     <div className="text-[15px] leading-7">
@@ -304,6 +349,20 @@ export function Markdown({ text, messageId }: { text: string; messageId?: string
           case "code":
           {
             const index = codeIndex++;
+            if (asCards && panel && messageId) {
+              const f = files[index];
+              return (
+                <CodeFileCard
+                  key={k}
+                  name={f?.name ?? "kod.txt"}
+                  lang={b.lang}
+                  lines={b.code ? b.code.split("\n").length : 0}
+                  writing={!!streaming && fenceOpen && index === files.length - 1}
+                  active={panel.active?.msgId === messageId && panel.active.file === index}
+                  onOpen={() => panel.open(messageId, index)}
+                />
+              );
+            }
             return (
               <CodeBlock
                 key={k}

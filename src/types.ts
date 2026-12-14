@@ -10,8 +10,6 @@ export type Attachment = {
   truncated?: boolean;
 };
 
-export type Source = { title: string; url: string; snippet: string };
-
 export type Message = {
   id: string;
   role: "user" | "assistant";
@@ -23,18 +21,12 @@ export type Message = {
   createdAt: number;
   status?: "streaming" | "done" | "stopped" | "error";
   error?: string;
-  /** Web aramasından gelen kaynaklar */
-  sources?: Source[];
-  /** Web'de aranıyor… */
-  searching?: boolean;
 };
 
 /** Cevap dalları: bir noktadan sonraki alternatif mesaj dizileri */
 export type Fork = { variants: Message[][]; current: number };
 
 export type Folder = { id: string; name: string; createdAt: number; updatedAt: number };
-export type Memory = { id: string; text: string; createdAt: number; updatedAt: number };
-export type UsageDay = { msgs: number; tokensIn: number; tokensOut: number; images: number };
 
 export type Conversation = {
   id: string;
@@ -44,8 +36,6 @@ export type Conversation = {
   updatedAt: number;
   pinned?: boolean;
   folderId?: string | null;
-  /** Paylaşım bağlantısı (Supabase) kimliği */
-  shareId?: string;
   /** Anahtar: dalın başladığı yerden önceki mesajın kimliği ("root" = en baştan) */
   forks?: Record<string, Fork>;
 };
@@ -73,17 +63,4 @@ export type Settings = {
   fontSize: "sm" | "md" | "lg";
   /** true: Enter gönderir, Shift+Enter alt satır. false: Ctrl/Cmd+Enter gönderir */
   enterToSend: boolean;
-  /** Hafıza: kullanıcı hakkında kalıcı bilgileri hatırla */
-  memoryEnabled: boolean;
-  /** Tavily API anahtarı (isteğe bağlı). Boşsa Vikipedi ile aranır. */
-  searchKey: string;
-  /** Sesli giriş ve okuma dili */
-  voiceLang: string;
-  /** Yanıtı otomatik sesli oku */
-  autoRead: boolean;
-  /** Kod yazılınca yan paneli otomatik aç */
-  autoOpenCode: boolean;
-  /** Supabase (env yoksa buradan) */
-  supabaseUrl: string;
-  supabaseKey: string;
 };

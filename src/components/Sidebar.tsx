@@ -1,15 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  BarChart3,
   Check,
   ChevronRight,
-  Cloud,
-  CloudOff,
   Folder as FolderIcon,
   FolderMinus,
   FolderPlus,
-  Loader2,
   MoreHorizontal,
   PanelLeft,
   Pencil,
@@ -22,7 +18,6 @@ import {
   X,
 } from "lucide-react";
 import type { Conversation, Folder } from "../types";
-import type { SyncStatus } from "../lib/useSync";
 import { groupLabel, loadJSON, saveJSON } from "../lib/utils";
 import { cn } from "../utils/cn";
 
@@ -44,9 +39,6 @@ type Props = {
   onClose: () => void;
   userName: string;
   onSettings: () => void;
-  account: { email: string | null; configured: boolean; status: SyncStatus; onClick: () => void };
-  usageToday: { msgs: number; tokens: number };
-  onUsage: () => void;
 };
 
 const menuItem = "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-hover";
@@ -304,9 +296,6 @@ export function Sidebar({
   onClose,
   userName,
   onSettings,
-  account,
-  usageToday,
-  onUsage,
 }: Props) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => loadJSON(COLLAPSED_KEY, {}));
   const [creating, setCreating] = useState<null | { moveId?: string }>(null);
@@ -344,8 +333,6 @@ export function Sidebar({
       onNewFolder={() => setCreating({ moveId: c.id })}
     />
   );
-
-  const AccountIcon = !account.configured ? CloudOff : account.status === "syncing" ? Loader2 : Cloud;
 
   return (
     <>
@@ -505,28 +492,6 @@ export function Sidebar({
           </div>
 
           <div className="space-y-px p-2">
-            <button
-              onClick={account.onClick}
-              className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-left text-sm transition-colors hover:bg-hover"
-              title={account.email ? `${account.email} · ${account.status === "error" ? "eşitleme hatası" : "eşitleniyor"}` : "Giriş yap ve cihazlar arası eşitle"}
-            >
-              <span className="flex h-6 w-6 items-center justify-center text-muted">
-                <AccountIcon size={16} className={cn(account.status === "syncing" && "animate-spin", account.status === "error" && "text-red-500")} />
-              </span>
-              <span className="min-w-0 flex-1 truncate">{account.email ?? "Giriş yap · eşitle"}</span>
-              {account.email && account.status === "idle" && <Check size={13} className="text-muted" />}
-            </button>
-            <button
-              onClick={onUsage}
-              className="flex h-8 w-full items-center gap-2.5 rounded-lg px-2 text-left text-xs text-muted transition-colors hover:bg-hover hover:text-fg"
-            >
-              <span className="flex h-6 w-6 items-center justify-center">
-                <BarChart3 size={14} />
-              </span>
-              <span className="truncate">
-                Bugün: {usageToday.msgs} yanıt · ~{usageToday.tokens >= 1000 ? `${(usageToday.tokens / 1000).toFixed(1)}k` : usageToday.tokens} token
-              </span>
-            </button>
             <button
               onClick={onSettings}
               className="flex w-full items-center gap-2.5 rounded-lg p-2 text-left text-sm transition-colors hover:bg-hover"

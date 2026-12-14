@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Attachment, Conversation, Effort, Message, Settings, Source, UsageDay } from "../types";
+import type { Attachment, Conversation, Effort, Message, Settings } from "../types";
 import { loadJSON, saveJSON, trySaveJSON, uid } from "./utils";
 import { buildReply } from "./mock";
 import type { ErrorCode } from "./errors";
 import { ApiError, buildChatMessages, generateImage, resolveApiKey, streamChat } from "./api";
 import { modelThinks } from "./models";
 import { makeTitle, UNTITLED } from "./title";
-import { webSearch } from "./webSearch";
 
 const KEY = "sentez:conversations";
 const ACTIVE_KEY = "sentez:active";
@@ -22,30 +21,6 @@ function loadConvs(): Conversation[] {
   }));
 }
 
-
-/** Akış sırasında ve sonunda <memory>…</memory> etiketlerini gizler. */
-export function stripMemory(text: string): string {
-  return text
-    .replace(/<memory>[\s\S]*?<\/memory>/g, "")
-    .replace(/<memory>[\s\S]*$/, "")
-    .replace(/<m(e(m(o(r(y)?)?)?)?)?$/, "")
-    .trimEnd();
-}
-
-function extractMemories(text: string): string[] {
-  return [...text.matchAll(/<memory>([\s\S]*?)<\/memory>/g)].map((m) => m[1].trim()).filter(Boolean);
-}
-
-const estTokens = (chars: number) => Math.ceil(chars / 3.6);
-
-function messageChars(msgs: { content: string | { type: string; text?: string }[] }[]): number {
-  let n = 0;
-  for (const m of msgs) {
-    if (typeof m.content === "string") n += m.content.length;
-    else for (const p of m.content) n += p.text?.length ?? 0;
-  }
-  return n;
-}
 
 /** Bir noktadan sonrasını "dal" olarak saklayıp sohbeti o noktaya keser. */
 function forkAt(c: Conversation, i: number): Conversation {
@@ -75,11 +50,6 @@ export function useChat(opts: {
   modelId: string;
   isImage: boolean;
   effort: Effort;
-  webSearch: boolean;
-  memories: string[];
-  addMemory: (text: string) => boolean;
-  onUsage: (u: Partial<UsageDay>) => void;
-  onDone?: (id: string, content: string) => void;
 }) {
   const [convs, setConvs] = useState<Conversation[]>(loadConvs);
   const [activeId, setActiveId] = useState<string | null>(() => {
@@ -154,8 +124,7 @@ export function useChat(opts: {
   /** Gerçek Sentez API'sine istek atar (sohbet: SSE akışı, görsel: images/generations). */
   const runLive = useCallback(
     (convId: string, history: Message[], key: string) => {
-      const { modelId, isImage, settings, effort, webSearch: wantWeb, memories, addMemory, onUsage, onDone } = optsRef.current;
-      const doSearch = wantWeb && !isImage;
+      const { modelId, isImage, settings, effort } = optsRef.current;
       const query = [...history].reverse().find((m) => m.role === "user")?.content ?? "";
       const msgId = uid();
       const msg: Message = {
@@ -165,7 +134,6 @@ export function useChat(opts: {
         model: modelId,
         createdAt: Date.now(),
         status: "streaming",
-        searching: doSearch && !!query.trim() ? true : undefined,
       };
       setConvs((prev) =>
         prev.map((c) => (c.id === convId ? { ...c, messages: [...c.messages, msg], updatedAt: Date.now() } : c)),
@@ -175,14 +143,13 @@ export function useChat(opts: {
       const ctrl = new AbortController();
       let rText = "";
       let cText = "";
-      let inChars = 0;
       let finished = false;
       let flushTimer: ReturnType<typeof setTimeout> | undefined;
 
       const flush = () => {
         flushTimer = undefined;
         if (finished) return;
-        patchMessage(convId, msgId, { content: stripMemory(cText), reasoning: rText || undefined });
+        patchMessage(convId, msgId, { content: cText, reasoning: rText || undefined });
       };
       const schedule = () => {
         if (!flushTimer) flushTimer = setTimeout(flush, 40);
@@ -191,18 +158,7 @@ export function useChat(opts: {
         if (finished) return;
         finished = true;
         clearTimeout(flushTimer);
-        if (settings.memoryEnabled) for (const t of extractMemories(cText)) addMemory(t);
-        const content = stripMemory(cText);
-        patchMessage(convId, msgId, { content, reasoning: rText || undefined, searching: undefined, ...patch });
-        if (patch.status === "done") {
-          onUsage({
-            msgs: 1,
-            tokensIn: estTokens(inChars || query.length),
-            tokensOut: estTokens(cText.length + rText.length),
-            images: isImage ? 1 : 0,
-          });
-          onDone?.(msgId, content);
-        }
+        patchMessage(convId, msgId, { content: cText, reasoning: rText || undefined, ...patch });
         setStreaming((s) => (s && s.msgId === msgId ? null : s));
         if (cancelRef.current === cancel) cancelRef.current = null;
       };
@@ -226,25 +182,10 @@ export function useChat(opts: {
       }
 
       const go = async () => {
-        let sources: Source[] | undefined;
-        if (doSearch && query.trim()) {
-          try {
-            sources = await webSearch(query, settings.searchKey, ctrl.signal);
-          } catch {
-            if (ctrl.signal.aborted) return;
-            sources = [];
-          }
-          if (ctrl.signal.aborted) return;
-          patchMessage(convId, msgId, { searching: undefined, sources: sources.length ? sources : undefined });
-        }
         const messages = buildChatMessages(history, {
           systemPrompt: settings.systemPrompt,
           userName: settings.userName,
-          memoryEnabled: settings.memoryEnabled,
-          memories,
-          sources,
         });
-        inChars = messageChars(messages);
         await streamChat({
           key,
           model: modelId,
@@ -280,10 +221,6 @@ export function useChat(opts: {
       }
       const lastUser = [...history].reverse().find((m) => m.role === "user");
       const prompt = lastUser?.content ?? "";
-      if (settings.memoryEnabled) {
-        const hit = /(?:hat[ıi]rla|akl[ıi]nda tut|unutma|remember)\s*[:,-]?\s*(.{3,})/i.exec(prompt);
-        if (hit) optsRef.current.addMemory(hit[1]);
-      }
       const attachments = lastUser?.attachments ?? [];
       const msgId = uid();
       let reply: ReturnType<typeof buildReply>;
@@ -329,15 +266,6 @@ export function useChat(opts: {
           content: cText,
           ...(status === "done" && reply.image ? { image: reply.image } : {}),
         });
-        if (status === "done") {
-          optsRef.current.onUsage({
-            msgs: 1,
-            tokensIn: estTokens(prompt.length),
-            tokensOut: estTokens(cText.length + rText.length),
-            images: isImage ? 1 : 0,
-          });
-          optsRef.current.onDone?.(msgId, cText);
-        }
         setStreaming((s) => (s && s.msgId === msgId ? null : s));
         if (cancelRef.current === cancel) cancelRef.current = null;
       };

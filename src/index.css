@@ -310,3 +310,76 @@ button:disabled {
 .dial-mark.is-on svg { filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.8)); }
 .dial-grip { position: absolute; right: -2.5%; top: 50%; width: 13%; height: 17%; margin-top: -8.5%; border-radius: 4px 5px 5px 4px; background: linear-gradient(90deg, #222327, #050506); box-shadow: 0 2px 3px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.3); }
 .dial-sheen { background: conic-gradient(from 20deg, transparent 0, rgba(255, 255, 255, 0.18) 25deg, transparent 70deg, transparent 180deg, rgba(255, 255, 255, 0.12) 205deg, transparent 250deg); }
+
+/* ───────── Model seçici: vizör tamburu ───────── */
+.vf-plate {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #3c3c40, #18181a 60%, #0d0d0e);
+  box-shadow: inset 0 0 0 2px #55555a, inset 0 10px 16px rgba(255, 255, 255, 0.06);
+}
+.vf-finder {
+  position: relative;
+  height: 104px;
+  perspective: 520px;
+  touch-action: pan-y;
+  cursor: grab;
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.vf-finder.vf-drag { cursor: grabbing; }
+.vf-finder:focus-visible { box-shadow: inset 0 0 0 2px #fff; border-radius: 14px; }
+.vf-finder::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(0,0,0,.85), rgba(0,0,0,.2) 24%, rgba(255,255,255,.08) 50%, rgba(0,0,0,.2) 76%, rgba(0,0,0,.85));
+}
+.vf-finder::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  height: 42%;
+  z-index: 3;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255,255,255,.14), rgba(255,255,255,0));
+}
+.vf-mark {
+  position: absolute;
+  left: 50%; top: 8px;
+  margin-left: -7px;
+  width: 0; height: 0;
+  z-index: 4;
+  pointer-events: none;
+  border: 7px solid transparent;
+  border-top: 10px solid #fff;
+  filter: drop-shadow(0 0 5px rgba(255,255,255,.65));
+}
+.vf-drum {
+  position: absolute;
+  left: 50%; top: 36px;
+  width: 0; height: 56px;
+  transform-style: preserve-3d;
+}
+.vf-panel {
+  position: absolute;
+  left: -48px; top: 0;
+  width: 96px; height: 56px;
+  text-align: center;
+  padding-top: 15px;
+  color: #85858b;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border-left: 1px solid rgba(255,255,255,.22);
+  border-right: 1px solid rgba(0,0,0,.6);
+  background: repeating-linear-gradient(90deg, rgba(255,255,255,.22) 0 1px, transparent 1px 12px) top/100% 8px no-repeat;
+}
+.vf-panel small { display: block; margin-top: 1px; font-size: 10px; font-weight: 400; opacity: .8; }
+.vf-panel.vf-on { color: #fff; text-shadow: 0 0 10px rgba(255,255,255,.6); }
