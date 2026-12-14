@@ -1,3 +1,12 @@
+/** Metinde kapanmamış bir ``` bloğu var mı? (kod hâlâ yazılıyor demektir) */
+export function hasOpenFence(text: string): boolean {
+  let open = false;
+  for (const line of text.replace(/\r\n/g, "\n").split("\n")) {
+    if (open ? /^```\s*$/.test(line) : /^```\s*[\w+-]*\s*$/.test(line)) open = !open;
+  }
+  return open;
+}
+
 /** Mesajdaki kod bloklarını çıkarır ve "site" önizlemesi için birleştirir. */
 
 /** name: dosya adı, path: klasörlü tam yol (proje dosyaları için) */
