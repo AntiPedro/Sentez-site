@@ -28,6 +28,8 @@ type Props = {
   folders: Folder[];
   activeId: string | null;
   onNew: () => void;
+  onNewInFolder: (folderId: string) => void;
+  pendingFolderId: string | null;
   onSelect: (id: string) => void;
   onSearch: () => void;
   onDelete: (id: string) => void;
@@ -287,6 +289,8 @@ export function Sidebar({
   folders,
   activeId,
   onNew,
+  onNewInFolder,
+  pendingFolderId,
   onSelect,
   onSearch,
   onDelete,
@@ -441,7 +445,7 @@ export function Sidebar({
                         onDone={(n) => (onRenameFolder(f.id, n), setRenamingFolder(null))}
                       />
                     ) : (
-                      <div className="group flex h-8 items-center rounded-lg hover:bg-hover">
+                      <div className={cn("group flex h-8 items-center rounded-lg hover:bg-hover", pendingFolderId === f.id && "bg-hover ring-1 ring-line")}>
                         <button onClick={() => toggle(f.id)} className="flex min-w-0 flex-1 items-center gap-1.5 px-2 text-left text-sm" aria-expanded={isOpen}>
                           <ChevronRight size={13} className={cn("shrink-0 text-muted transition-transform duration-200", isOpen && "rotate-90")} />
                           <FolderIcon size={14} className="shrink-0 text-muted" />
@@ -464,6 +468,9 @@ export function Sidebar({
                           </div>
                         ) : (
                           <div className="hidden items-center pr-1 group-focus-within:flex group-hover:flex">
+                            <button aria-label="Bu klasörde yeni sohbet" title="Bu klasörde yeni sohbet" onClick={() => (onNewInFolder(f.id), setCollapsed((c) => ({ ...c, [f.id]: false })))} className="flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-bg hover:text-fg">
+                              <Plus size={13} />
+                            </button>
                             <button aria-label="Klasörü yeniden adlandır" title="Yeniden adlandır" onClick={() => setRenamingFolder(f.id)} className="flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-bg hover:text-fg">
                               <Pencil size={12} />
                             </button>
