@@ -1,14 +1,13 @@
 import { useEffect, useState } from "react";
 import { Download, Loader2, MessageSquareOff } from "lucide-react";
 import type { Conversation } from "../types";
-import { getSupabase } from "../lib/supabase";
 import { loadShared, parseShareHash, type SharePayload } from "../lib/share";
 import { loadJSON, saveJSON, uid } from "../lib/utils";
 import { Markdown } from "./Markdown";
 import { prettyName } from "../lib/models";
 
-/** #/s/<id> veya #/p/<veri> bağlantılarının salt okunur görünümü. */
-export function SharedView({ hash, supabaseCfg }: { hash: string; supabaseCfg: { supabaseUrl: string; supabaseKey: string } }) {
+/** #/p/<veri> bağlantılarının salt okunur görünümü. */
+export function SharedView({ hash }: { hash: string }) {
   const [state, setState] = useState<"loading" | "ok" | "missing">("loading");
   const [data, setData] = useState<SharePayload | null>(null);
 
@@ -20,7 +19,7 @@ export function SharedView({ hash, supabaseCfg }: { hash: string; supabaseCfg: {
       setState("missing");
       return;
     }
-    loadShared(ref, getSupabase(supabaseCfg)).then((p) => {
+    loadShared(ref).then((p) => {
       if (!alive) return;
       setData(p);
       setState(p ? "ok" : "missing");
@@ -28,7 +27,7 @@ export function SharedView({ hash, supabaseCfg }: { hash: string; supabaseCfg: {
     return () => {
       alive = false;
     };
-  }, [hash, supabaseCfg.supabaseUrl, supabaseCfg.supabaseKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [hash]);
 
   useEffect(() => {
     document.title = data ? `${data.title} · Sentez` : "Paylaşılan sohbet · Sentez";

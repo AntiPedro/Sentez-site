@@ -1,15 +1,12 @@
 import { useEffect, useState } from "react";
-import { Check, Copy, Link2, Loader2, Share2, Trash2, X } from "lucide-react";
+import { Check, Copy, Link2, Loader2, Share2, X } from "lucide-react";
 import type { Conversation } from "../types";
-import type { AuthApi } from "../lib/useAuth";
-import { createShare, revokeShare, type ShareResult } from "../lib/share";
+import { createShare, type ShareResult } from "../lib/share";
 import { copyText } from "../lib/utils";
 import { Modal } from "./Modal";
 
 type Props = {
   conv: Conversation;
-  auth: AuthApi;
-  onShareId: (id: string | undefined) => void;
   onClose: () => void;
 };
 
@@ -21,7 +18,7 @@ export function ShareModal(props: Props) {
   );
 }
 
-function Body({ conv, auth, onShareId, onClose }: Props) {
+function Body({ conv, onClose }: Props) {
   const [res, setRes] = useState<ShareResult | null>(null);
   const [busy, setBusy] = useState(true);
   const [copied, setCopied] = useState(false);
@@ -31,9 +28,7 @@ function Body({ conv, auth, onShareId, onClose }: Props) {
     setBusy(true);
     setError("");
     try {
-      const r = await createShare(conv, auth.client, auth.user?.id ?? null);
-      setRes(r);
-      onShareId(r.shareId);
+      setRes(await createShare(conv));
     } catch {
       setError("Bağlantı oluşturulamadı. Tekrar dene.");
     } finally {
@@ -50,15 +45,6 @@ function Body({ conv, auth, onShareId, onClose }: Props) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1600);
     }
-  };
-
-  const revoke = async () => {
-    if (conv.shareId) {
-      setBusy(true);
-      await revokeShare(auth.client, conv.shareId);
-      onShareId(undefined);
-    }
-    onClose();
   };
 
   const nativeShare = typeof navigator !== "undefined" && "share" in navigator;
@@ -94,19 +80,9 @@ function Body({ conv, auth, onShareId, onClose }: Props) {
             </button>
           </div>
           <p className="mt-3 text-[13px] leading-5 text-muted">
-            {res.embedded
-              ? "Sohbetin içeriği bağlantının içine gömüldü; sunucuda saklanmaz. Bağlantıya sahip olan herkes salt okunur görür. Kısa ve iptal edilebilir bağlantı için giriş yap."
-              : "Bağlantıya sahip olan herkes bu sohbeti salt okunur görebilir. İstediğin an bağlantıyı kapatabilirsin. Sohbete sonradan eklenen mesajlar paylaşıma yansımaz."}
+            Sohbetin içeriği bağlantının içine gömüldü; sunucuda saklanmaz. Bağlantıya sahip olan herkes salt okunur görür.
           </p>
-          <div className="mt-4 flex items-center justify-between gap-2">
-            {conv.shareId || res.shareId ? (
-              <button onClick={revoke} className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm text-red-500 hover:bg-hover">
-                <Trash2 size={14} />
-                Bağlantıyı kapat
-              </button>
-            ) : (
-              <span />
-            )}
+          <div className="mt-4 flex items-center justify-end gap-2">
             {nativeShare && (
               <button
                 onClick={() => navigator.share({ title: conv.title, url: res.url }).catch(() => undefined)}

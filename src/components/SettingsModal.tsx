@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Brain,
   BarChart3,
   Check,
-  Cloud,
   Copy,
   Database,
   Download,
@@ -16,7 +14,6 @@ import {
   Monitor,
   Moon,
   Palette,
-  Puzzle,
   RefreshCw,
   Search,
   Sparkles,
@@ -32,11 +29,11 @@ import { isImageModel, prettyName } from "../lib/models";
 import { copyText, downloadFile, formatSize } from "../lib/utils";
 import type { ApiModel } from "../types";
 import { Modal } from "./Modal";
-import { AccountTab, FeaturesTab, MemoryTab, UsageTab, type Ext } from "./SettingsExtra";
+import { UsageTab, type Ext } from "./SettingsExtra";
 import { Row, Section, Segmented, StatusPill, Switch, btnCls, inputCls } from "./SettingsUi";
 import { cn } from "../utils/cn";
 
-export type SettingsTab = "general" | "appearance" | "instructions" | "features" | "memory" | "account" | "usage" | "api" | "data" | "about";
+export type SettingsTab = "general" | "appearance" | "instructions" | "usage" | "api" | "data" | "about";
 
 type Props = {
   settings: Settings;
@@ -55,9 +52,6 @@ const TABS: { id: SettingsTab; label: string; icon: typeof User; keywords: strin
   { id: "general", label: "Genel", icon: User, keywords: "profil ad isim enter gönder muhakeme düşünme karşılama" },
   { id: "appearance", label: "Görünüm", icon: Palette, keywords: "tema koyu açık sistem yazı boyutu font" },
   { id: "instructions", label: "Talimatlar", icon: Sparkles, keywords: "özel talimat sistem prompt kişiselleştirme hız yanıt demo" },
-  { id: "account", label: "Hesap ve eşitleme", icon: Cloud, keywords: "supabase giriş hesap telefon senkron eşitleme bulut google e-posta" },
-  { id: "memory", label: "Hafıza", icon: Brain, keywords: "hafıza hatırla bellek kişisel bilgi unut" },
-  { id: "features", label: "Özellikler", icon: Puzzle, keywords: "web arama ses mikrofon sesli okuma kod paneli belge pdf eklenti tavily" },
   { id: "usage", label: "Kullanım", icon: BarChart3, keywords: "kullanım sayaç token mesaj istatistik" },
   { id: "api", label: "API", icon: KeyRound, keywords: "anahtar key bağlantı model endpoint sentez token" },
   { id: "data", label: "Veriler", icon: Database, keywords: "sohbet dışa aktar sil temizle depolama gizlilik" },
@@ -215,9 +209,6 @@ function SettingsBody({ settings, onChange, convs, models, modelStatus, onRefres
             {tab === "general" && <GeneralTab settings={settings} set={set} />}
             {tab === "appearance" && <AppearanceTab settings={settings} set={set} />}
             {tab === "instructions" && <InstructionsTab settings={settings} set={set} />}
-            {tab === "account" && <AccountTab settings={settings} set={set} ext={ext} />}
-            {tab === "memory" && <MemoryTab settings={settings} set={set} ext={ext} />}
-            {tab === "features" && <FeaturesTab settings={settings} set={set} />}
             {tab === "usage" && <UsageTab ext={ext} />}
             {tab === "api" && (
               <ApiTab settings={settings} set={set} models={models} status={modelStatus} onRefresh={onRefreshModels} />

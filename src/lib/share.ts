@@ -1,8 +1,6 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Conversation, Source } from "../types";
-import { uid } from "./utils";
 
-/** Sohbet paylaşımı: Supabase varsa kısa bağlantı, yoksa verinin kendisini taşıyan bağlantı. */
+/** Sohbet paylaşımı: verinin kendisini taşıyan, sunucusuz salt okunur bağlantı. */
 
 export type SharePayload = {
   v: 1;
@@ -20,7 +18,7 @@ export function toPayload(c: Conversation): SharePayload {
       .filter((m) => m.status !== "error" && (m.content || m.role === "user"))
       .map((m) => ({
         role: m.role,
-        content: m.content.replace(/<memory>[\s\S]*?<\/memory>/g, "").trim(),
+        content: m.content.trim(),
         ...(m.model ? { model: m.model } : {}),
         ...(m.sources?.length ? { sources: m.sources } : {}),
       })),
@@ -76,40 +74,17 @@ function validate(x: unknown): SharePayload | null {
 
 const base = () => window.location.origin + window.location.pathname;
 
-export type ShareResult = { url: string; embedded: boolean; shareId?: string };
+export type ShareResult = { url: string };
 
-export async function createShare(
-  conv: Conversation,
-  client: SupabaseClient | null,
-  userId: string | null,
-): Promise<ShareResult> {
-  const payload = toPayload(conv);
-  if (client && userId) {
-    const id = uid().replace(/[^a-z0-9]/gi, "").slice(0, 10) + Date.now().toString(36).slice(-3);
-    const { error } = await client.from("sentez_shares").insert({ id, title: payload.title, data: payload });
-    if (!error) return { url: `${base()}#/s/${id}`, embedded: false, shareId: id };
-  }
-  return { url: `${base()}#/p/${await encodeEmbedded(payload)}`, embedded: true };
+export async function createShare(conv: Conversation): Promise<ShareResult> {
+  return { url: `${base()}#/p/${await encodeEmbedded(toPayload(conv))}` };
 }
 
-export async function revokeShare(client: SupabaseClient | null, shareId: string): Promise<boolean> {
-  if (!client) return false;
-  const { error } = await client.from("sentez_shares").delete().eq("id", shareId);
-  return !error;
+export function parseShareHash(hash: string): { value: string } | null {
+  const m = /^#\/p\/(.+)$/.exec(hash);
+  return m ? { value: m[1] } : null;
 }
 
-export function parseShareHash(hash: string): { kind: "s" | "p"; value: string } | null {
-  const m = /^#\/([sp])\/(.+)$/.exec(hash);
-  return m ? { kind: m[1] as "s" | "p", value: m[2] } : null;
-}
-
-export async function loadShared(
-  ref: { kind: "s" | "p"; value: string },
-  client: SupabaseClient | null,
-): Promise<SharePayload | null> {
-  if (ref.kind === "p") return decodeEmbedded(ref.value);
-  if (!client) return null;
-  const { data, error } = await client.from("sentez_shares").select("data").eq("id", ref.value).maybeSingle();
-  if (error || !data) return null;
-  return validate(data.data);
+export async function loadShared(ref: { value: string }): Promise<SharePayload | null> {
+  return decodeEmbedded(ref.value);
 }

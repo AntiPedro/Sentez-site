@@ -5,7 +5,6 @@ import "./index.css";
 import App from "./App";
 import { SharedView } from "./components/SharedView";
 import { parseShareHash } from "./lib/share";
-import { loadJSON } from "./lib/utils";
 
 function Root() {
   const [hash, setHash] = useState(window.location.hash);
@@ -15,8 +14,7 @@ function Root() {
     return () => window.removeEventListener("hashchange", on);
   }, []);
   if (parseShareHash(hash)) {
-    const s = loadJSON<{ supabaseUrl?: string; supabaseKey?: string }>("sentez:settings", {});
-    return <SharedView hash={hash} supabaseCfg={{ supabaseUrl: s.supabaseUrl ?? "", supabaseKey: s.supabaseKey ?? "" }} />;
+    return <SharedView hash={hash} />;
   }
   return <App />;
 }

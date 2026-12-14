@@ -23,19 +23,6 @@ function loadConvs(): Conversation[] {
 }
 
 
-/** Akış sırasında ve sonunda <memory>…</memory> etiketlerini gizler. */
-export function stripMemory(text: string): string {
-  return text
-    .replace(/<memory>[\s\S]*?<\/memory>/g, "")
-    .replace(/<memory>[\s\S]*$/, "")
-    .replace(/<m(e(m(o(r(y)?)?)?)?)?$/, "")
-    .trimEnd();
-}
-
-function extractMemories(text: string): string[] {
-  return [...text.matchAll(/<memory>([\s\S]*?)<\/memory>/g)].map((m) => m[1].trim()).filter(Boolean);
-}
-
 const estTokens = (chars: number) => Math.ceil(chars / 3.6);
 
 function messageChars(msgs: { content: string | { type: string; text?: string }[] }[]): number {
@@ -76,8 +63,6 @@ export function useChat(opts: {
   isImage: boolean;
   effort: Effort;
   webSearch: boolean;
-  memories: string[];
-  addMemory: (text: string) => boolean;
   onUsage: (u: Partial<UsageDay>) => void;
   onDone?: (id: string, content: string) => void;
 }) {
@@ -154,7 +139,7 @@ export function useChat(opts: {
   /** Gerçek Sentez API'sine istek atar (sohbet: SSE akışı, görsel: images/generations). */
   const runLive = useCallback(
     (convId: string, history: Message[], key: string) => {
-      const { modelId, isImage, settings, effort, webSearch: wantWeb, memories, addMemory, onUsage, onDone } = optsRef.current;
+      const { modelId, isImage, settings, effort, webSearch: wantWeb, onUsage, onDone } = optsRef.current;
       const doSearch = wantWeb && !isImage;
       const query = [...history].reverse().find((m) => m.role === "user")?.content ?? "";
       const msgId = uid();
@@ -182,7 +167,7 @@ export function useChat(opts: {
       const flush = () => {
         flushTimer = undefined;
         if (finished) return;
-        patchMessage(convId, msgId, { content: stripMemory(cText), reasoning: rText || undefined });
+        patchMessage(convId, msgId, { content: cText, reasoning: rText || undefined });
       };
       const schedule = () => {
         if (!flushTimer) flushTimer = setTimeout(flush, 40);
@@ -191,8 +176,7 @@ export function useChat(opts: {
         if (finished) return;
         finished = true;
         clearTimeout(flushTimer);
-        if (settings.memoryEnabled) for (const t of extractMemories(cText)) addMemory(t);
-        const content = stripMemory(cText);
+        const content = cText;
         patchMessage(convId, msgId, { content, reasoning: rText || undefined, searching: undefined, ...patch });
         if (patch.status === "done") {
           onUsage({
@@ -240,8 +224,6 @@ export function useChat(opts: {
         const messages = buildChatMessages(history, {
           systemPrompt: settings.systemPrompt,
           userName: settings.userName,
-          memoryEnabled: settings.memoryEnabled,
-          memories,
           sources,
         });
         inChars = messageChars(messages);
@@ -280,10 +262,6 @@ export function useChat(opts: {
       }
       const lastUser = [...history].reverse().find((m) => m.role === "user");
       const prompt = lastUser?.content ?? "";
-      if (settings.memoryEnabled) {
-        const hit = /(?:hat[ıi]rla|akl[ıi]nda tut|unutma|remember)\s*[:,-]?\s*(.{3,})/i.exec(prompt);
-        if (hit) optsRef.current.addMemory(hit[1]);
-      }
       const attachments = lastUser?.attachments ?? [];
       const msgId = uid();
       let reply: ReturnType<typeof buildReply>;

@@ -26,7 +26,9 @@ const iconBtn =
 /** Sağdaki "kod / önizleme" paneli. Yanıt yazılırken canlı güncellenir. */
 export function CodePanel({ files, fileIndex, onFile, streaming, onClose }: Props) {
   const previewable = canPreview(files);
-  const [tab, setTab] = useState<"preview" | "code">(streaming || !previewable ? "code" : "preview");
+  const startFile = files[Math.min(fileIndex, files.length - 1)];
+  const startOnPreview = !!startFile && (startFile.lang === "html" || startFile.lang === "svg" || /^\s*(<!doctype html|<html[\s>])/i.test(startFile.code));
+  const [tab, setTab] = useState<"preview" | "code">(streaming || !previewable || !startOnPreview ? "code" : "preview");
   const [device, setDevice] = useState<Device>("desktop");
   const [wrap, setWrap] = useState(false);
   const [copied, setCopied] = useState(false);

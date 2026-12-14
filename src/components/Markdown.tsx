@@ -1,9 +1,10 @@
 import { Fragment, useContext, useEffect, useState, type ReactNode } from "react";
-import { Check, ChevronDown, ChevronUp, Copy, Download, Eye, PanelRightOpen, WrapText } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, ChevronUp, Copy, Download, Eye, FileCode2, Loader2, PanelRightOpen, WrapText } from "lucide-react";
 import type { HLJSApi } from "highlight.js";
 import { copyText } from "../lib/utils";
 import { cn } from "../utils/cn";
 import { CodePanelContext } from "../lib/codePanel";
+import { extractCodeBlocks } from "../lib/codeBlocks";
 
 /** highlight.js ilk kod bloğunda yüklenir; açılış paketini küçük tutar. */
 let hljsPromise: Promise<HLJSApi> | null = null;
@@ -194,8 +195,41 @@ function CodeBlock({ code, lang, onOpenPanel }: { code: string; lang: string; on
   );
 }
 
+const LANG_LABEL: Record<string, string> = {
+  html: "HTML", css: "CSS", js: "JavaScript", javascript: "JavaScript", ts: "TypeScript", typescript: "TypeScript",
+  tsx: "TSX", jsx: "JSX", py: "Python", python: "Python", json: "JSON", sh: "Shell", bash: "Shell", sql: "SQL",
+  svg: "SVG", md: "Markdown", markdown: "Markdown", java: "Java", go: "Go", rust: "Rust", php: "PHP",
+};
+
+/** Sohbette kod yerine gösterilen dosya kartı; tıklayınca kod sağ panelde açılır. */
+function FileCard({ name, lang, lines, writing, active, onOpen }: { name: string; lang: string; lines: number; writing: boolean; active: boolean; onOpen: () => void }) {
+  return (
+    <button
+      onClick={onOpen}
+      className={cn(
+        "group my-3 flex w-full max-w-md items-center gap-3 rounded-2xl border bg-side px-3.5 py-3 text-left transition-colors hover:bg-hover",
+        active ? "border-fg/40" : "border-line",
+      )}
+    >
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface ring-1 ring-line">
+        {writing ? <Loader2 size={18} className="animate-spin text-muted" /> : <FileCode2 size={18} />}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium">{name}</span>
+        <span className="block truncate text-xs text-muted">
+          {LANG_LABEL[lang.toLowerCase()] ?? (lang || "Kod")} · {writing ? "yazılıyor…" : `${lines} satır`}
+        </span>
+      </span>
+      <span className="flex shrink-0 items-center gap-1 text-xs text-muted transition-colors group-hover:text-fg">
+        <span className="max-sm:hidden">{active ? "Açık" : "Aç"}</span>
+        {active ? <PanelRightOpen size={15} /> : <ChevronRight size={15} />}
+      </span>
+    </button>
+  );
+}
+
 type Block =
-  | { t: "code"; lang: string; code: string }
+  | { t: "code"; lang: string; code: string; open: boolean }
   | { t: "h"; level: number; text: string }
   | { t: "ul" | "ol"; items: string[] }
   | { t: "quote"; text: string }
@@ -230,8 +264,9 @@ function parse(src: string): Block[] {
       const buf: string[] = [];
       i++;
       while (i < lines.length && !/^```\s*$/.test(lines[i])) buf.push(lines[i++]);
+      const open = i >= lines.length;
       i++;
-      blocks.push({ t: "code", lang: fence[1], code: buf.join("\n") });
+      blocks.push({ t: "code", lang: fence[1], code: buf.join("\n"), open });
       continue;
     }
     if (startsTable(lines, i)) {
@@ -295,6 +330,8 @@ function parse(src: string): Block[] {
 export function Markdown({ text, messageId }: { text: string; messageId?: string }) {
   const blocks = parse(text);
   const panel = useContext(CodePanelContext);
+  const useCards = !!(panel && messageId);
+  const files = useCards ? extractCodeBlocks(text) : [];
   let codeIndex = 0;
   return (
     <div className="text-[15px] leading-7">
@@ -304,6 +341,20 @@ export function Markdown({ text, messageId }: { text: string; messageId?: string
           case "code":
           {
             const index = codeIndex++;
+            if (useCards && files[index]) {
+              const f = files[index];
+              return (
+                <FileCard
+                  key={k}
+                  name={f.name}
+                  lang={f.lang}
+                  lines={b.code ? b.code.split("\n").length : 0}
+                  writing={b.open}
+                  active={panel!.active?.msgId === messageId && panel!.active.file === index}
+                  onOpen={() => panel!.open(messageId!, index)}
+                />
+              );
+            }
             return (
               <CodeBlock
                 key={k}

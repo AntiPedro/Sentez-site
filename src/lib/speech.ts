@@ -90,7 +90,6 @@ export const ttsSupported = () => typeof window !== "undefined" && "speechSynthe
 export function toSpeakable(md: string): string {
   return md
     .replace(/```[\s\S]*?(```|$)/g, " (kod bloğu) ")
-    .replace(/<memory>[\s\S]*?(<\/memory>|$)/g, "")
     .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
     .replace(/https?:\/\/\S+/g, "")

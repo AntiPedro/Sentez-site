@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, ChevronRight } from "lucide-react";
+import { useMemo, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import type { ApiModel, Effort } from "../types";
-import { isImageModel, prettyName } from "../lib/models";
+import { isImageModel, modelFamily, prettyName } from "../lib/models";
 import { Popover } from "./Popover";
 import { EffortKnob } from "./EffortKnob";
+import { ViewfinderDrum } from "./ViewfinderDrum";
 import { cn } from "../utils/cn";
 
 export const EFFORTS: { value: Effort; label: string; badge?: string }[] = [
@@ -20,141 +21,75 @@ type Props = {
   onEffort: (e: Effort) => void;
 };
 
-type Sub = "effort" | "model" | null;
+type Family = ReturnType<typeof modelFamily>;
+
+const SERIES: { key: Family; label: string; def: number }[] = [
+  { key: "snap", label: "Snap", def: 1 },
+  { key: "wave", label: "Wave", def: 1 },
+  { key: "flow", label: "Flow", def: 2 },
+  { key: "foto", label: "Foto", def: 0 },
+  { key: "other", label: "Diğer", def: 0 },
+];
+
+const INFO: Record<string, { d: string; t: string }> = {
+  "sentez-snap-1": { d: "Anlık", t: "Basit istekler için neredeyse anında yanıt" },
+  "sentez-snap-2": { d: "Hafif", t: "Hızlı ve hafif, sohbet için ideal" },
+  "sentez-snap-3": { d: "Artı", t: "Hâlâ hızlı, daha keskin yanıtlar" },
+  "sentez-wave-1": { d: "Akıcı", t: "Doğal, akıcı yazı ve sohbet" },
+  "sentez-wave-2": { d: "Yaratıcı", t: "Fikirler, taslaklar ve hikâyeler" },
+  "sentez-wave-3": { d: "Zengin", t: "Ayrıntılı, etkileyici uzun metinler" },
+  "sentez-wave-4": { d: "Stüdyo", t: "En yüksek kalitede özenli yazı" },
+  "sentez-flow-1": { d: "Hızlı", t: "En düşük maliyetle çabuk yanıtlar" },
+  "sentez-flow-2": { d: "Çevik", t: "Daha fazla nüansla seri yanıtlar" },
+  "sentez-flow-3": { d: "Dengeli", t: "Çoğu iş için günlük varsayılan" },
+  "sentez-flow-4": { d: "Derin", t: "Uzun akıl yürütme ve özenli yazı" },
+  "sentez-flow-5": { d: "Uzman", t: "Zor problemler ve karmaşık kod" },
+  "sentez-flow-6": { d: "Maks", t: "En yetenekli, en yavaş yanıtlayan" },
+  "fotosentez-1": { d: "Görsel", t: "Anlattığın görseli üretir" },
+};
+
+const natural = (a: ApiModel, b: ApiModel) => a.id.localeCompare(b.id, "en", { numeric: true });
 
 export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Props) {
   const [open, setOpen] = useState(false);
-  const [sub, setSub] = useState<Sub>(null);
-  const [flyRight, setFlyRight] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const closeTimer = useRef<number | undefined>(undefined);
 
   const selectedImage = isImageModel(models.find((m) => m.id === selected));
   const effortLabel = EFFORTS.find((e) => e.value === effort)?.label;
 
-  // Tüm modeller tek listede, sırayla; görsel modeller en sonda.
-  const sorted = useMemo(
-    () => [...models].sort((a, b) => Number(isImageModel(a)) - Number(isImageModel(b))),
-    [models],
+  // Serilere göre grupla (Snap · Wave · Flow · Foto), sıralı
+  const groups = useMemo(() => {
+    const out = SERIES.map((s) => ({
+      ...s,
+      models: models.filter((m) => (isImageModel(m) ? "foto" : modelFamily(m.id)) === s.key).sort(natural),
+    })).filter((g) => g.models.length > 0);
+    return out;
+  }, [models]);
+
+  const group = groups.find((g) => g.models.some((m) => m.id === selected)) ?? groups[0];
+  const items = useMemo(
+    () => (group?.models ?? []).map((m) => ({ id: m.id, label: prettyName(m.id), sub: INFO[m.id]?.d })),
+    [group],
   );
 
-  const close = () => {
-    setOpen(false);
-    setSub(null);
+  const switchSeries = (key: Family) => {
+    const g = groups.find((x) => x.key === key);
+    if (!g || g.key === group?.key) return;
+    onSelect(g.models[Math.min(g.def, g.models.length - 1)].id);
   };
 
-  useEffect(() => () => window.clearTimeout(closeTimer.current), []);
-
-  const hoverSub = (s: Sub) => {
-    window.clearTimeout(closeTimer.current);
-    // Sağda yer varsa yan menü sağa, yoksa sola açılır.
-    const rect = rootRef.current?.getBoundingClientRect();
-    if (rect) setFlyRight(rect.right + 268 < window.innerWidth);
-    setSub(s);
-  };
-  const leaveSub = () => {
-    window.clearTimeout(closeTimer.current);
-    closeTimer.current = window.setTimeout(() => setSub(null), 160);
-  };
-
-  const modelRow = (m: ApiModel, index: number) => {
-    const active = selected === m.id;
-    return (
-      <button
-        key={`${m.id}-${open}`}
-        style={{ animationDelay: `${40 + index * 30}ms` }}
-        onClick={() => {
-          onSelect(m.id);
-          close();
-        }}
-        className={cn(
-          "flex w-full items-center justify-between gap-4 rounded-xl px-3 py-2 text-left text-sm transition-colors duration-150 hover:bg-hover",
-          open && "animate-row-in",
-          active && "bg-surface",
-        )}
-      >
-        <span className="truncate">{prettyName(m.id)}</span>
-        <Check
-          size={15}
-          className={cn("shrink-0 transition-all duration-200", active ? "scale-100 opacity-100" : "scale-50 opacity-0")}
-        />
-      </button>
-    );
-  };
-
-  const effortKnob = <EffortKnob value={effort} onChange={onEffort} />;
-
-  // Masaüstü: ana menünün soluna açılan alt menü
-  const flyout = (visible: boolean, children: React.ReactNode, width: string) => (
-    <div
-      inert={!visible}
-      onMouseEnter={() => visible && window.clearTimeout(closeTimer.current)}
-      className={cn(
-        "absolute bottom-0 z-40 hidden rounded-2xl border border-line bg-panel p-1.5 shadow-[var(--c-shadow)] sm:block",
-        flyRight ? "left-full ml-3 origin-bottom-left" : "right-full mr-3 origin-bottom-right",
-        "transition-[opacity,transform] duration-200 ease-out-soft",
-        visible ? "translate-x-0 scale-100 opacity-100" : "pointer-events-none scale-95 opacity-0",
-        width,
-      )}
-    >
-      <div className="max-h-[70vh] overflow-y-auto">{children}</div>
-    </div>
-  );
-
-  // Mobil: satırın altında açılan iç içe liste
-  const inline = (key: Exclude<Sub, null>, children: React.ReactNode) => (
-    <div
-      className={cn(
-        "grid transition-[grid-template-rows,opacity] duration-300 ease-smooth sm:hidden",
-        sub === key ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
-      )}
-    >
-      <div className="overflow-hidden" inert={sub !== key}>
-        <div className="ml-2 border-l border-line pl-1 pt-0.5">{children}</div>
-      </div>
-    </div>
-  );
-
-  const subRow = (key: Exclude<Sub, null>, label: string, value?: string, disabled?: boolean) => {
-    const isOpen = sub === key;
-    return (
-      <button
-        onClick={() => hoverSub(sub === key ? null : key)}
-        onMouseEnter={() => hoverSub(key)}
-        disabled={disabled}
-        aria-haspopup="menu"
-        aria-expanded={isOpen}
-        className={cn(
-          "flex w-full items-center justify-between gap-4 rounded-xl px-3 py-2 text-left text-sm transition-colors duration-150 hover:bg-hover disabled:pointer-events-none disabled:opacity-40",
-          isOpen && "bg-hover",
-        )}
-      >
-        <span>{label}</span>
-        <span className="flex items-center gap-1 text-muted">
-          {value}
-          <ChevronRight
-            size={15}
-            className={cn("transition-transform duration-300 ease-smooth", isOpen && "rotate-90 sm:rotate-0")}
-          />
-        </span>
-      </button>
-    );
-  };
+  const info = INFO[selected];
 
   return (
     <Popover
       open={open}
-      onClose={close}
+      onClose={() => setOpen(false)}
       align="right"
-      className="w-64 rounded-2xl"
+      className="w-[19rem] max-w-[calc(100vw-1.5rem)] rounded-2xl p-3"
       bouncy
       trigger={
         <button
-          onClick={() => {
-            setOpen((o) => !o);
-            setSub(null);
-          }}
-          aria-haspopup="menu"
+          onClick={() => setOpen((o) => !o)}
+          aria-haspopup="dialog"
           aria-expanded={open}
           className={cn(
             "inline-flex h-9 max-w-[190px] items-center gap-1.5 rounded-full border border-line bg-bg px-3.5 active:scale-95 text-[13px] font-medium transition duration-150 hover:bg-hover sm:max-w-none",
@@ -170,21 +105,43 @@ export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Pr
         </button>
       }
     >
-      <div ref={rootRef} onMouseLeave={leaveSub}>
-        <div className="relative">
-          {subRow("model", "Model", prettyName(selected))}
-          {flyout(sub === "model", sorted.map(modelRow), "w-56")}
-          {inline("model", sorted.map(modelRow))}
-        </div>
-
-        <div className="mx-2 my-1 h-px bg-line" />
-
-        <div className="relative">
-          {subRow("effort", "Çaba", effortLabel, selectedImage)}
-          {!selectedImage && flyout(sub === "effort", effortKnob, "w-56")}
-          {!selectedImage && inline("effort", effortKnob)}
-        </div>
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <span className="text-sm font-semibold">Model</span>
+        {groups.length > 1 && (
+          <div role="radiogroup" aria-label="Model serisi" className="inline-flex rounded-[9px] bg-surface p-0.5">
+            {groups.map((g) => (
+              <button
+                key={g.key}
+                role="radio"
+                aria-checked={g.key === group?.key}
+                onClick={() => switchSeries(g.key)}
+                className={cn(
+                  "rounded-[7px] px-2.5 py-1 text-xs transition-colors duration-200",
+                  g.key === group?.key ? "bg-bg font-medium text-fg shadow-sm ring-1 ring-line" : "text-muted hover:text-fg",
+                )}
+              >
+                {g.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
+
+      {group && <ViewfinderDrum key={group.key} items={items} value={selected} onChange={onSelect} />}
+
+      <div className="mt-3 flex items-baseline justify-between gap-3" aria-live="polite">
+        <b className="whitespace-nowrap text-sm font-semibold">{prettyName(selected)}</b>
+        <span className="text-right text-xs text-muted">{info?.t ?? ""}</span>
+      </div>
+      <p className="mt-1.5 text-[11px] text-muted">Sürükle, fırlat, kaydır ya da ok tuşlarını kullan.</p>
+
+      {!selectedImage && (
+        <>
+          <div className="-mx-3 my-3 h-px bg-line" />
+          <div className="px-0.5 text-sm font-semibold">Çaba</div>
+          <EffortKnob value={effort} onChange={onEffort} />
+        </>
+      )}
     </Popover>
   );
 }

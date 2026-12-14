@@ -9,12 +9,9 @@ import { HeaderActions } from "./components/HeaderActions";
 import { Sidebar } from "./components/Sidebar";
 import { CodePanel } from "./components/CodePanel";
 import { ShareModal } from "./components/ShareModal";
-import { AuthModal } from "./components/AuthModal";
 import { CodePanelContext } from "./lib/codePanel";
 import { extractCodeBlocks } from "./lib/codeBlocks";
-import { useAuth } from "./lib/useAuth";
 import { useMeta, dayKey } from "./lib/useMeta";
-import { useSync } from "./lib/useSync";
 import { speak } from "./lib/speech";
 import { Composer } from "./components/Composer";
 import { MessageItem } from "./components/MessageItem";
@@ -34,13 +31,9 @@ const DEFAULT_SETTINGS: Settings = {
   systemPrompt: "",
   fontSize: "md",
   enterToSend: true,
-  memoryEnabled: true,
   searchKey: "",
   voiceLang: "tr-TR",
   autoRead: false,
-  autoOpenCode: true,
-  supabaseUrl: "",
-  supabaseKey: "",
 };
 
 const FONT_PX = { sm: 15, md: 16, lg: 17.5 } as const;
@@ -83,11 +76,9 @@ export default function App() {
   }, [models, selected]);
   const isImage = isImageModel(models.find((m) => m.id === modelId));
 
-  const auth = useAuth(settings);
   const metaApi = useMeta();
   const [webSearch, setWebSearch] = useState<boolean>(() => loadJSON("sentez:web", false));
   useEffect(() => saveJSON("sentez:web", webSearch), [webSearch]);
-  const memoryTexts = useMemo(() => metaApi.memories.map((m) => m.text), [metaApi.memories]);
 
   const chat = useChat({
     settings,
@@ -95,29 +86,12 @@ export default function App() {
     isImage,
     effort,
     webSearch,
-    memories: memoryTexts,
-    addMemory: metaApi.addMemory,
     onUsage: metaApi.recordUsage,
     onDone: (id, content) => {
       if (settings.autoRead) speak(id, content, settings.voiceLang);
     },
   });
-  const sync = useSync({
-    client: auth.client,
-    userId: auth.user?.id ?? null,
-    convs: chat.convs,
-    setConvs: chat.setConvs,
-    streamingConvId: chat.streaming?.convId ?? null,
-    meta: metaApi.meta,
-    setMeta: metaApi.setMeta,
-    device: metaApi.device,
-  });
-  const [authOpen, setAuthOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
-  useEffect(() => {
-    if (auth.user) setAuthOpen(false);
-  }, [auth.user]);
-
   // Kod paneli
   const [panel, setPanel] = useState<{ msgId: string; file: number } | null>(null);
   const [panelWidth, setPanelWidth] = useState<number>(() => loadJSON("sentez:panelw", 580));
@@ -153,14 +127,13 @@ export default function App() {
 
   useEffect(() => setPanel(null), [chat.activeId]);
 
-  // Site/HTML kodu yazılmaya başlayınca paneli otomatik aç
+  // Kod yazılmaya başlayınca dosyayı sağ panelde otomatik aç
   useEffect(() => {
-    if (!settings.autoOpenCode || !lastMsg || lastMsg.role !== "assistant" || lastMsg.status !== "streaming") return;
+    if (!lastMsg || lastMsg.role !== "assistant" || lastMsg.status !== "streaming") return;
     if (dismissed.current.has(lastMsg.id) || panel?.msgId === lastMsg.id) return;
     const files = extractCodeBlocks(lastMsg.content);
-    const i = files.findIndex((f) => (f.lang === "html" || f.lang === "svg" || /^\s*<!doctype html/i.test(f.code)) && f.code.length > 60);
-    if (i >= 0) setPanel({ msgId: lastMsg.id, file: i });
-  }, [lastMsg, settings.autoOpenCode, panel?.msgId]);
+    if (files.length && files[0].code.length > 20) setPanel({ msgId: lastMsg.id, file: 0 });
+  }, [lastMsg, panel?.msgId]);
 
   const codeCtx = useMemo(
     () => ({
@@ -168,8 +141,9 @@ export default function App() {
         dismissed.current.delete(msgId);
         setPanel({ msgId, file: index });
       },
+      active: panelOpen && panel ? panel : null,
     }),
-    [],
+    [panel, panelOpen],
   );
 
   const lastCodeMsg = useMemo(() => {
@@ -322,16 +296,6 @@ export default function App() {
         onDeleteFolder={(id) => {
           metaApi.deleteFolder(id);
           chat.releaseFolder(id);
-        }}
-        account={{
-          email: auth.user?.email ?? null,
-          configured: auth.configured,
-          status: sync.status,
-          onClick: () => {
-            if (isMobile()) setSidebarOpen(false);
-            if (!auth.user && auth.configured) setAuthOpen(true);
-            else openSettings("account");
-          },
         }}
         usageToday={{ msgs: usageToday?.msgs ?? 0, tokens: (usageToday?.tokensIn ?? 0) + (usageToday?.tokensOut ?? 0) }}
         onUsage={() => {
@@ -511,7 +475,7 @@ export default function App() {
             className="animate-fade-in fixed inset-0 z-50 bg-bg md:static md:z-auto md:w-[var(--pw)] md:min-w-[340px] md:max-w-[75vw] md:shrink-0"
           >
             <CodePanel
-              key={panel.msgId}
+              key={`${panel.msgId}:${panel.file}`}
               files={panelFiles}
               fileIndex={Math.min(panel.file, panelFiles.length - 1)}
               onFile={(i) => setPanel({ msgId: panel.msgId, file: i })}
@@ -543,15 +507,7 @@ export default function App() {
           modelStatus={status}
           onRefreshModels={refresh}
           initialTab={settingsTab}
-          ext={{
-            auth,
-            sync,
-            metaApi,
-            onOpenAuth: () => {
-              setSettingsOpen(false);
-              setAuthOpen(true);
-            },
-          }}
+          ext={{ metaApi }}
           onClearAll={chat.clearAll}
           onClose={() => setSettingsOpen(false)}
         />
@@ -560,12 +516,9 @@ export default function App() {
       {shareOpen && active && (
         <ShareModal
           conv={active}
-          auth={auth}
-          onShareId={(shareId) => chat.patchConv(active.id, { shareId })}
           onClose={() => setShareOpen(false)}
         />
       )}
-      {authOpen && <AuthModal auth={auth} onClose={() => setAuthOpen(false)} onSetup={() => openSettings("account")} />}
     </div>
     </CodePanelContext.Provider>
   );

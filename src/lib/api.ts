@@ -99,16 +99,9 @@ function userContent(content: string, attachments?: Attachment[]): string | Chat
   ];
 }
 
-export const MEMORY_INSTRUCTION =
-  "Hafıza: Kullanıcı hakkında kalıcı ve işe yarar bir bilgi öğrenirsen (adı, mesleği, tercihleri, devam eden projeleri, kısıtlamaları) " +
-  "ya da senden bir şeyi hatırlamanı isterse, yanıtının EN SONUNA ayrı bir satırda <memory>kısa ve net bilgi</memory> etiketi ekle " +
-  "(her bilgi için ayrı etiket). Şifre, kart numarası gibi hassas veya geçici bilgileri kaydetme. Bu etiketten yanıtında söz etme.";
-
 export type PromptOpts = {
   systemPrompt: string;
   userName: string;
-  memoryEnabled?: boolean;
-  memories?: string[];
   /** undefined: web araması kapalı; dizi: arama yapıldı */
   sources?: Source[];
 };
@@ -122,14 +115,6 @@ export function buildChatMessages(history: Message[], o: PromptOpts): ChatMessag
   const sys = [
     o.systemPrompt.trim(),
     o.userName.trim() ? `Kullanıcının adı: ${o.userName.trim()}.` : "",
-    o.memoryEnabled
-      ? [
-          MEMORY_INSTRUCTION,
-          o.memories?.length ? `Kullanıcı hakkında hatırladıkların:\n${o.memories.map((t) => `- ${t}`).join("\n")}` : "",
-        ]
-          .filter(Boolean)
-          .join("\n\n")
-      : "",
     docContext
       ? `Kullanıcı aşağıdaki belge(ler)i yükledi. Belgeyle ilgili soruları öncelikle bu içeriğe dayanarak yanıtla; cevap belgede yoksa bunu açıkça söyle.\n\n${docContext}`
       : "",
