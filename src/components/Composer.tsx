@@ -65,7 +65,7 @@ function MenuItem({
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        "flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors duration-150 hover:bg-hover disabled:opacity-40 disabled:hover:bg-transparent",
+        "flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition-[background-color,transform] duration-150 hover:bg-hover active:scale-[0.98] disabled:opacity-40 disabled:hover:bg-transparent",
         active && "bg-surface font-medium",
       )}
     >
@@ -165,10 +165,15 @@ export function Composer({
         if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
       }}
       className={cn(
-        "group relative rounded-3xl border border-line bg-panel p-2 transition-[border-color] duration-300 ease-out focus-within:border-muted/60",
-        drag && "border-dashed border-fg",
+        "relative rounded-3xl border border-line bg-panel p-2",
+        drag && "border-dashed",
       )}
     >
+      {drag && (
+        <div className="drop-hint pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-3xl bg-panel/85 text-sm font-medium text-muted backdrop-blur-[2px]">
+          Dosyaları buraya bırak
+        </div>
+      )}
       {notice && (
         <div
           role="alert"
@@ -254,7 +259,7 @@ export function Composer({
           }
         }}
         placeholder={dictation.listening ? "Dinliyorum… konuş" : isImage ? "Oluşturmak istediğin görseli anlat…" : "Bir mesaj yaz…"}
-        className="block max-h-[220px] w-full resize-none bg-transparent px-3 pb-1 pt-2.5 text-[15px] leading-6 outline-none placeholder:text-muted"
+        className="block max-h-[220px] w-full resize-none bg-transparent px-3 pb-1.5 pt-2.5 text-[15px] leading-6 outline-none placeholder:text-muted/80"
       />
 
       <div className="mt-1 flex items-center justify-between gap-2 border-t border-line/60 px-1 pt-2">
@@ -284,15 +289,26 @@ export function Composer({
             open={menuOpen}
             onClose={() => setMenuOpen(false)}
             className="w-60"
+            stagger
             trigger={
               <button
                 onClick={() => setMenuOpen((o) => !o)}
                 aria-label="Ekle"
                 aria-expanded={menuOpen}
                 title="Ekle"
-                className="flex h-8 w-8 items-center justify-center rounded-full text-muted transition-colors duration-150 hover:bg-hover hover:text-fg"
+                className={cn(
+                  "flex h-9 w-9 items-center justify-center rounded-full text-muted transition-[background-color,color,transform] duration-200 hover:bg-hover hover:text-fg active:scale-90",
+                  menuOpen && "bg-hover text-fg",
+                )}
               >
-                <Plus size={18} className={cn("transition-transform duration-300 ease-smooth", menuOpen && "rotate-[135deg]")} />
+                <Plus
+                  size={19}
+                  strokeWidth={2}
+                  className={cn(
+                    "transition-transform duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)]",
+                    menuOpen && "rotate-45",
+                  )}
+                />
               </button>
             }
           >
@@ -373,7 +389,7 @@ export function Composer({
               aria-pressed={dictation.listening}
               title={dictation.listening ? "Dinlemeyi durdur" : "Sesli giriş"}
               className={cn(
-                "relative flex h-8 w-8 items-center justify-center rounded-full transition-colors duration-150",
+                "relative flex h-9 w-9 items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 active:scale-90",
                 dictation.listening ? "bg-red-500 text-white" : "text-muted hover:bg-hover hover:text-fg",
               )}
             >
@@ -387,9 +403,9 @@ export function Composer({
               onClick={onStop}
               aria-label="Durdur"
               title="Durdur"
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-ink text-ink-fg transition duration-150 hover:opacity-90 active:scale-95"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-ink text-ink-fg transition duration-150 hover:opacity-90 active:scale-90"
             >
-              <Square size={13} fill="currentColor" />
+              <Square key="stop" size={13} fill="currentColor" className="animate-icon-swap" />
             </button>
           ) : (
             <button
@@ -397,9 +413,13 @@ export function Composer({
               disabled={!canSend}
               aria-label="Gönder"
               title="Gönder"
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-ink text-ink-fg transition duration-150 hover:scale-105 hover:opacity-90 active:scale-95 disabled:bg-hover disabled:text-muted disabled:hover:scale-100"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-ink text-ink-fg transition-[background-color,color,opacity,transform] duration-200 hover:opacity-90 active:scale-90 disabled:bg-hover disabled:text-muted disabled:active:scale-100"
             >
-              <ArrowUp size={17} />
+              <ArrowUp
+                key="send"
+                size={18}
+                className={cn("animate-icon-swap transition-transform duration-200", canSend && "hover:-translate-y-px")}
+              />
             </button>
           )}
         </div>

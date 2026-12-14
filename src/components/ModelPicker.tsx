@@ -93,7 +93,7 @@ export function ModelPicker({ models, selected, onSelect, effort, onEffort }: Pr
         "absolute bottom-0 z-40 hidden rounded-2xl border border-line bg-panel p-1.5 shadow-[var(--c-shadow)] sm:block",
         flyRight ? "left-full ml-3 origin-bottom-left" : "right-full mr-3 origin-bottom-right",
         "transition-[opacity,transform] duration-200 ease-out-soft",
-        visible ? "translate-x-0 scale-100 opacity-100" : "pointer-events-none scale-95 opacity-0",
+        visible ? "translate-x-0 scale-100 opacity-100" : cn("pointer-events-none scale-95 opacity-0", flyRight ? "-translate-x-2" : "translate-x-2"),
         width,
       )}
     >
