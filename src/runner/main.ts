@@ -1,77 +1,34 @@
-import { WebContainer, type FileSystemTree } from "@webcontainer/api";
+import { Wasmer, type Package, type PackageLoadProgress, type Process, type Sandbox } from "@wasmer/sdk/browser";
+import type { RunLang } from "../lib/codeBlocks";
 
 type F = { path: string; code: string };
+type Job = { entry: string; lang: RunLang; files: F[] };
+
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const term = $("term");
 const status = $("status");
-const pv = $("pv");
+const stdinForm = $<HTMLFormElement>("stdin-form");
+const stdinInput = $<HTMLInputElement>("stdin");
+const stopBtn = $<HTMLButtonElement>("stop");
 
-const write = (s: string) => {
+/** Her dil için Wasmer paketi ve komutu. Paketler Wasmer registry'sinden indirilir. */
+const RUNTIMES: Record<RunLang, { pkg: string; command?: string; args: (file: string) => string[]; label: string }> = {
+  python: { pkg: "python/python@=3.13.20", command: "python", args: (f) => ["-u", f], label: "Python 3.13" },
+  js: { pkg: "wasmer/edgejs@0.2.0", args: (f) => [f], label: "Node uyumlu JS (EdgeJS)" },
+  sh: { pkg: "wasmer/bash", command: "bash", args: (f) => [f], label: "Bash" },
+  php: { pkg: "php/php-32@8.3.2102", command: "php", args: (f) => [f], label: "PHP 8.3" },
+};
+
+const write = (s: string, cls = "") => {
+  const span = document.createElement("span");
+  if (cls) span.className = cls;
   // ANSI renk/imleç kodlarını sadeleştir
-  term.append(s.replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r(?!\n)/g, "\n"));
+  span.textContent = s.replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r(?!\n)/g, "\n");
+  term.append(span);
   term.scrollTop = term.scrollHeight;
 };
 
-function toTree(files: F[]): FileSystemTree {
-  const root: FileSystemTree = {};
-  for (const f of files) {
-    const parts = f.path.split("/").filter(Boolean);
-    let cur = root;
-    parts.forEach((p, i) => {
-      if (i === parts.length - 1) cur[p] = { file: { contents: f.code } };
-      else {
-        if (!cur[p] || !("directory" in cur[p])) cur[p] = { directory: {} };
-        cur = (cur[p] as { directory: FileSystemTree }).directory;
-      }
-    });
-  }
-  return root;
-}
-
-let wc: WebContainer | null = null;
-
-async function run(files: F[]) {
-  term.textContent = "";
-  pv.innerHTML = '<div id="empty">Sunucu açılınca önizleme burada görünür</div>';
-  try {
-    if (!crossOriginIsolated) throw new Error("Bu sayfa çapraz-köken yalıtımlı değil (COOP/COEP başlıkları eksik). README'deki Hosting bölümüne bak.");
-    status.textContent = "WebContainer başlatılıyor…";
-    wc ??= await WebContainer.boot();
-    await wc.mount(toTree(files));
-
-    const pkg = JSON.parse(files.find((f) => f.path === "package.json")?.code ?? "{}");
-    const script = pkg.scripts?.dev ? "dev" : pkg.scripts?.start ? "start" : null;
-
-    status.textContent = "npm install çalışıyor…";
-    const install = await wc.spawn("npm", ["install", "--no-audit", "--no-fund"]);
-    install.output.pipeTo(new WritableStream({ write: write }));
-    if ((await install.exit) !== 0) throw new Error("npm install başarısız oldu");
-
-    if (!script) {
-      const entry = pkg.main ?? "index.js";
-      status.textContent = `node ${entry} çalışıyor…`;
-      const p = await wc.spawn("node", [entry]);
-      p.output.pipeTo(new WritableStream({ write }));
-      status.textContent = `node ${entry} bitti (çıkış kodu ${await p.exit})`;
-      return;
-    }
-    wc.on("server-ready", (_port, url) => {
-      pv.innerHTML = "";
-      const fr = document.createElement("iframe");
-      fr.src = url;
-      pv.append(fr);
-      status.textContent = `Çalışıyor · npm run ${script}`;
-    });
-    status.textContent = `npm run ${script}…`;
-    const p = await wc.spawn("npm", ["run", script]);
-    p.output.pipeTo(new WritableStream({ write }));
-  } catch (e) {
-    status.textContent = "Hata";
-    write(`\n✖ ${e instanceof Error ? e.message : String(e)}\n`);
-  }
-}
-
-function load(): F[] | null {
+function load(): Job | null {
   const id = new URLSearchParams(location.search).get("id");
   if (!id) return null;
   try {
@@ -81,10 +38,76 @@ function load(): F[] | null {
   }
 }
 
-const files = load();
-if (!files) {
-  status.textContent = "Dosya bulunamadı. Sohbet panelinden “Node'da çalıştır”a bas.";
+const mb = (n: number) => (n / 1048576).toFixed(1);
+const onPackageProgress = (p: PackageLoadProgress) => {
+  const pct = p.download.percent;
+  status.textContent =
+    p.phase === "ready"
+      ? "Paket hazır"
+      : `Paket indiriliyor… ${pct != null ? `%${Math.round(pct)}` : `${mb(p.download.downloadedBytes)} MB`}`;
+};
+
+let wasmer: Wasmer | null = null;
+let sandbox: Sandbox | null = null;
+let proc: Process | null = null;
+
+async function pump(stream: AsyncIterable<Uint8Array> | null, cls = "") {
+  if (!stream) return;
+  const dec = new TextDecoder();
+  for await (const chunk of stream) write(dec.decode(chunk, { stream: true }), cls);
+}
+
+async function run(job: Job) {
+  term.textContent = "";
+  const rt = RUNTIMES[job.lang];
+  try {
+    if (!crossOriginIsolated) throw new Error("Bu sayfa çapraz-köken yalıtımlı değil (COOP/COEP başlıkları eksik). README'deki Hosting bölümüne bak.");
+
+    status.textContent = "Wasmer başlatılıyor…";
+    wasmer ??= new Wasmer();
+    await wasmer.ready();
+
+    const files: Record<string, string> = {};
+    for (const f of job.files) files[f.path.replace(/^\/+/, "")] = f.code;
+    const pkg: Package = await wasmer.packages.load(rt.pkg, { onProgress: onPackageProgress });
+    sandbox = await wasmer.sandboxes.create({ packages: [pkg], files });
+
+    // Komut adı sabit değilse paketin kendi giriş noktası kullanılır
+    const cmd = sandbox.command(rt.command ?? pkg, rt.args(`/workspace/${job.entry}`), { cwd: "/workspace" });
+
+    status.textContent = `${rt.label} · ${job.entry} çalışıyor…`;
+    stopBtn.hidden = false;
+    stdinForm.hidden = false;
+    proc = await cmd.spawn({ stdin: "pipe", stdout: "pipe", stderr: "pipe" });
+    void pump(proc.stdout);
+    void pump(proc.stderr, "err");
+    const out = await proc.wait({ check: false });
+    status.textContent = `${job.entry} bitti (çıkış kodu ${out.exitCode}${out.reason !== "exited" ? `, ${out.reason}` : ""})`;
+  } catch (e) {
+    status.textContent = "Hata";
+    write(`\n✖ ${e instanceof Error ? e.message : String(e)}\n`, "err");
+  } finally {
+    stopBtn.hidden = true;
+    stdinForm.hidden = true;
+    proc = null;
+    await sandbox?.close().catch(() => {});
+    sandbox = null;
+  }
+}
+
+stdinForm.onsubmit = (e) => {
+  e.preventDefault();
+  const line = stdinInput.value + "\n";
+  stdinInput.value = "";
+  write(line, "echo");
+  void proc?.stdin?.write(line);
+};
+stopBtn.onclick = () => void proc?.kill();
+
+const job = load();
+if (!job) {
+  status.textContent = "Dosya bulunamadı. Sohbet panelinden “Çalıştır”a bas.";
 } else {
   $("restart").onclick = () => location.reload();
-  void run(files);
+  void run(job);
 }

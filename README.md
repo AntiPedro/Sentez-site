@@ -31,13 +31,17 @@ Sade, ferah (siyah-beyaz) bir yapay zeka sohbet arayüzü. React + Vite + Tailwi
 | **Belgeden soru sorma** | PDF, DOCX, TXT, CSV, JSON, kod dosyası ekle; sorunla en alakalı bölümler modele gönderilir. |
 | **Kullanım sayacı** | Kenar çubuğunda günlük özet, Ayarlar → Kullanım'da 14 günlük grafik. |
 
-### Kod panelinde çalıştırma (sunucusuz)
+### Kod panelinde çalıştırma (Wasmer sandbox)
 
-| Tür | Nasıl çalışır |
+Tüm kod çalıştırma tek bir yerden yapılır: [Wasmer](https://github.com/wasmerio/wasmer) (`@wasmer/sdk`, WebAssembly / WASIX). Kod sunucuya gitmez, tarayıcıda izole bir sandbox'ta çalışır. Panelde **Çalıştır**'a basınca `/runner.html` yeni sekmede açılır; çıktı akar, `input()` / `read` gibi girdiler için alttaki kutudan stdin gönderilir, **Durdur** ile süreç sonlandırılır.
+
+| Dil | Wasmer paketi |
 | --- | --- |
-| **JavaScript** | Panelde **Çalıştır** sekmesi; izole iframe'de çalışır, `console.log` çıktısı panelde görünür. |
-| **Node / npm projesi** | Yanıtta `package.json` varsa **Node'da çalıştır** düğmesi çıkar. [WebContainers](https://webcontainers.io) ile `npm install` ve `npm run dev` tarayıcıda çalışır (`/runner.html`, yeni sekme). |
-| **Çok dosyalı proje** | Dosya adları klasör yoluyla algılanır (`src/App.jsx`), panelden ZIP olarak indirilir. |
+| **Python** | `python/python@=3.13.20` |
+| **JavaScript** (Node uyumlu) | `wasmer/edgejs@0.2.0` |
+| **Bash** | `wasmer/bash` |
+| **PHP** | `php/php-32@8.3.2102` |
 
-**Hosting notu:** Node çalıştırıcı yalnızca `/runner*` sayfasında `COOP: same-origin` ve `COEP: require-corp` başlıklarına ihtiyaç duyar; `netlify.toml` ve `vercel.json` içinde ayarlı, ana uygulama etkilenmez. WebContainers ticari kullanımda StackBlitz lisansı gerektirebilir.
-| **Python çalıştırma (WebAssembly)** | Python kod dosyası yan panelde açılınca **Çalıştır**'a bas. Pyodide ile tarayıcıda çalışır (sunucu yok); `print` çıktısı, matplotlib grafikleri ve eksik paketler için otomatik `pip` (micropip) desteklenir. İlk çalıştırmada ~10 MB indirilir. `input()` desteklenmez. |
+Paketler ilk çalıştırmada Wasmer registry'sinden indirilir ve tarayıcıda önbelleğe alınır. Çok dosyalı projelerde tüm dosyalar `/workspace` altına yazılır, seçilen dosya giriş noktası olur; dosyalar ZIP olarak da indirilebilir. Sandbox'ta ağ kapalıdır (`npm install` / `pip install` yok).
+
+**Hosting notu:** Wasmer SDK `SharedArrayBuffer` kullanır, bu yüzden yalnızca `/runner*` sayfasında `COOP: same-origin` ve `COEP: require-corp` başlıkları gerekir; `netlify.toml`, `vercel.json` ve Vite dev sunucusunda ayarlı, ana uygulama etkilenmez.

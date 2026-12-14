@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Code2, Copy, Download, ExternalLink, Eye, FolderArchive, Loader2, Monitor, Play, RefreshCw, Smartphone, Square, Tablet, Terminal, Trash2, X } from "lucide-react";
-import { buildPreviewDoc, canPreview, downloadText, downloadZip, runKind, type CodeFile } from "../lib/codeBlocks";
-import { buildJsRunDoc, type ConsoleLine } from "../lib/sandboxRun";
+import { Check, Code2, Copy, Download, ExternalLink, Eye, FolderArchive, Loader2, Monitor, Play, RefreshCw, Smartphone, Tablet, Terminal, X } from "lucide-react";
+import { buildPreviewDoc, canPreview, downloadText, downloadZip, runLangOf, runnableFiles, type CodeFile } from "../lib/codeBlocks";
 import { copyText } from "../lib/utils";
-import { runPython, stopPython, type PyEvent } from "../lib/pyRunner";
 import { HighlightedCode } from "./Markdown";
 import { cn } from "../utils/cn";
 
@@ -14,9 +12,6 @@ type Props = {
   streaming: boolean;
   onClose: () => void;
 };
-
-type OutLine = { kind: "out" | "err" | "info"; text: string } | { kind: "img"; text: string };
-const isPython = (lang: string) => lang === "python" || lang === "py";
 
 type Device = "desktop" | "tablet" | "mobile";
 const DEVICES: { id: Device; icon: typeof Monitor; label: string; width: string }[] = [
@@ -40,53 +35,25 @@ export function CodePanel({ files, fileIndex, onFile, streaming, onClose }: Prop
   const [reload, setReload] = useState(0);
   const prevStreaming = useRef(streaming);
 
-  // ---- Çalıştır sekmesi (JS tarayıcıda, Node ayrı sekmede) ----
-  const kind = runKind(files);
-  const [runDoc, setRunDoc] = useState<string | null>(null);
-  const [runId, setRunId] = useState(0);
-  const [running, setRunning] = useState(false);
-  const [outLines, setOutLines] = useState<ConsoleLine[]>([]);
-  const runFrame = useRef<HTMLIFrameElement>(null);
-  const runOutRef = useRef<HTMLDivElement>(null);
+  // ---- Çalıştır sekmesi (Wasmer sandbox'ı, ayrı sekmede: /runner.html) ----
+  const runnable = useMemo(() => runnableFiles(files), [files]);
+  const [entryPath, setEntryPath] = useState<string | null>(null);
+  const [runError, setRunError] = useState("");
 
-  useEffect(() => {
-    const onMsg = (e: MessageEvent) => {
-      if (e.source !== runFrame.current?.contentWindow || !e.data?.sentez) return;
-      if (e.data.kind === "done") setRunning(false);
-      else setOutLines((l) => [...l, { kind: e.data.kind, text: String(e.data.text) }].slice(-500));
-    };
-    window.addEventListener("message", onMsg);
-    return () => window.removeEventListener("message", onMsg);
-  }, []);
-  useEffect(() => runOutRef.current?.scrollTo({ top: runOutRef.current.scrollHeight }), [outLines]);
-
-  const startRun = () => {
-    if (kind === "node") {
-      const id = Math.random().toString(36).slice(2, 10);
-      try {
-        localStorage.setItem(`sentez:run:${id}`, JSON.stringify(files.map((f) => ({ path: f.path, code: f.code }))));
-      } catch {
-        setOutLines([{ kind: "error", text: "Dosyalar tarayıcı deposuna sığmadı." }]);
-        return;
-      }
-      window.open(`/runner.html?id=${id}`, "_blank");
+  const startRun = (path: string) => {
+    const target = files.find((f) => f.path === path);
+    const lang = target && runLangOf(target);
+    if (!target || !lang) return;
+    const id = Math.random().toString(36).slice(2, 10);
+    try {
+      localStorage.setItem(`sentez:run:${id}`, JSON.stringify({ entry: target.path, lang, files: files.map((f) => ({ path: f.path, code: f.code })) }));
+    } catch {
+      setRunError("Dosyalar tarayıcı deposuna sığmadı.");
       return;
     }
-    setOutLines([]);
-    setRunning(true);
-    setRunDoc(buildJsRunDoc(files));
-    setRunId((n) => n + 1);
+    setRunError("");
+    window.open(`/runner.html?id=${id}`, "_blank");
   };
-
-  // Python çalıştırma (Pyodide / WebAssembly, tarayıcıda)
-  const [runState, setRunState] = useState<"idle" | "running">("idle");
-  const [status, setStatus] = useState("");
-  const [output, setOutput] = useState<OutLine[]>([]);
-  const outRef = useRef<HTMLDivElement>(null);
-  useEffect(() => () => stopPython(), []);
-  useEffect(() => {
-    outRef.current?.scrollTo({ top: outRef.current.scrollHeight });
-  }, [output]);
 
   // Yazma bitince önizlemeye geç, yeniden yazılırsa koda dön
   useEffect(() => {
@@ -133,30 +100,8 @@ export function CodePanel({ files, fileIndex, onFile, streaming, onClose }: Prop
   };
 
   const lines = file.code ? file.code.split("\n").length : 0;
-  const runnable = isPython(file.lang);
-
-  const run = () => {
-    if (runState === "running") {
-      stopPython();
-      return;
-    }
-    setOutput([]);
-    setRunState("running");
-    setStatus("Başlatılıyor…");
-    const onEvent = (e: PyEvent) => {
-      if (e.type === "status") setStatus(e.text);
-      else if (e.type === "out") setOutput((o) => [...o, { kind: "out", text: e.text }]);
-      else if (e.type === "err") setOutput((o) => [...o, { kind: "err", text: e.text }]);
-      else if (e.type === "img") setOutput((o) => [...o, { kind: "img", text: e.text }]);
-      else if (e.type === "error") setOutput((o) => [...o, { kind: "err", text: e.text }]);
-      else if (e.type === "stopped") setOutput((o) => [...o, { kind: "info", text: "Durduruldu." }]);
-    };
-    runPython(file.code, onEvent).then(() => {
-      setRunState("idle");
-      setStatus("");
-    });
-  };
-
+  const fileRunnable = !!runLangOf(file);
+  const entry = runnable.find((r) => r.file.path === entryPath) ?? runnable.find((r) => r.file.path === file.path) ?? runnable[0];
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-bg">
       <div className="flex h-14 shrink-0 items-center gap-2 border-b border-line px-3">
@@ -182,7 +127,7 @@ export function CodePanel({ files, fileIndex, onFile, streaming, onClose }: Prop
             <Code2 size={14} />
             Kod
           </button>
-          {kind && !streaming && (
+          {runnable.length > 0 && !streaming && (
             <button
               onClick={() => setTab("run")}
               className={cn(
@@ -245,19 +190,16 @@ export function CodePanel({ files, fileIndex, onFile, streaming, onClose }: Prop
               <FolderArchive size={15} />
             </button>
           )}
-          {runnable && (
+          {fileRunnable && (
             <button
-              onClick={run}
+              onClick={() => startRun(file.path)}
               disabled={streaming}
-              title={runState === "running" ? "Durdur" : "Python'u çalıştır"}
-              aria-label={runState === "running" ? "Durdur" : "Çalıştır"}
-              className={cn(
-                "mr-1 flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition-colors disabled:opacity-40",
-                runState === "running" ? "bg-hover text-fg" : "bg-fg text-bg hover:opacity-90",
-              )}
+              title="Wasmer sandbox'ında çalıştır (yeni sekme)"
+              aria-label="Çalıştır"
+              className="mr-1 flex h-8 items-center gap-1.5 rounded-lg bg-fg px-2.5 text-sm font-medium text-bg transition-colors hover:opacity-90 disabled:opacity-40"
             >
-              {runState === "running" ? <Square size={13} /> : <Play size={13} />}
-              <span className="max-sm:hidden">{runState === "running" ? "Durdur" : "Çalıştır"}</span>
+              <Play size={13} />
+              <span className="max-sm:hidden">Çalıştır</span>
             </button>
           )}
           <button onClick={download} title="İndir" aria-label="İndir" className={iconBtn}>
@@ -298,37 +240,35 @@ export function CodePanel({ files, fileIndex, onFile, streaming, onClose }: Prop
       )}
 
       {tab === "run" ? (
-        <div className="flex min-h-0 flex-1 flex-col bg-side">
-          <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2">
-            <button
-              onClick={startRun}
-              disabled={running}
-              className="flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-xs font-medium text-ink-fg transition-opacity hover:opacity-85 disabled:opacity-50"
-            >
-              {running ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />}
-              {kind === "node" ? "Node'da çalıştır" : "JavaScript'i çalıştır"}
-            </button>
-            <span className="text-xs text-muted">
-              {kind === "node"
-                ? "npm install + dev sunucusu, tarayıcıda (yeni sekme)"
-                : "İzole iframe'de çalışır"}
-            </span>
-            {outLines.length > 0 && (
-              <button onClick={() => setOutLines([])} className="ml-auto rounded-lg px-2 py-1 text-xs text-muted hover:bg-hover hover:text-fg">
-                Temizle
-              </button>
-            )}
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto bg-side p-4">
+          <div className="text-sm text-muted">
+            Kod, tarayıcıda <b className="text-fg">Wasmer</b> sandbox'ında (WebAssembly / WASIX) çalışır. Çıktı ve girdi (stdin) yeni sekmede açılır.
           </div>
-          <div ref={runOutRef} className="min-h-0 flex-1 overflow-auto p-3 font-mono text-[12.5px] leading-5">
-            {outLines.length === 0 && !running && <div className="text-muted">Çıktı burada görünür.</div>}
-            {outLines.map((l, i) => (
-              <div key={i} className={cn("whitespace-pre-wrap break-words", l.kind === "error" && "text-red-500", l.kind === "info" && "text-muted", l.kind === "result" && "text-muted")}>
-                {l.kind === "result" ? "→ " : ""}
-                {l.text}
-              </div>
+          <div className="flex flex-wrap gap-1.5">
+            {runnable.map(({ file: f, lang }) => (
+              <button
+                key={f.path}
+                onClick={() => setEntryPath(f.path)}
+                className={cn(
+                  "rounded-lg px-2.5 py-1 text-xs transition-colors",
+                  entry?.file.path === f.path ? "bg-surface font-medium ring-1 ring-line" : "text-muted hover:bg-hover hover:text-fg",
+                )}
+              >
+                {f.path} <span className="text-muted">· {lang}</span>
+              </button>
             ))}
           </div>
-          {runDoc && <iframe key={runId} ref={runFrame} title="Çalıştırıcı" sandbox="allow-scripts" srcDoc={runDoc} className="hidden" />}
+          <div>
+            <button
+              onClick={() => entry && startRun(entry.file.path)}
+              disabled={!entry}
+              className="flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-xs font-medium text-ink-fg transition-opacity hover:opacity-85 disabled:opacity-50"
+            >
+              <Play size={13} />
+              {entry ? `${entry.file.path} dosyasını çalıştır` : "Çalıştır"}
+            </button>
+          </div>
+          {runError && <div className="text-xs text-red-500">{runError}</div>}
         </div>
       ) : tab === "preview" ? (
         <div className="min-h-0 flex-1 overflow-auto bg-surface p-0 md:p-3">
@@ -349,35 +289,6 @@ export function CodePanel({ files, fileIndex, onFile, streaming, onClose }: Prop
       ) : (
         <div ref={codeRef} className="min-h-0 flex-1 overflow-auto bg-side">
           <HighlightedCode code={file.code} lang={file.lang} wrap={wrap} />
-        </div>
-      )}
-
-      {runnable && tab === "code" && (runState === "running" || output.length > 0) && (
-        <div className="flex max-h-[45%] min-h-[96px] shrink-0 flex-col border-t border-line bg-surface">
-          <div className="flex items-center justify-between px-4 py-1.5 text-[11px] text-muted">
-            <span className="flex items-center gap-1.5 font-medium">
-              {runState === "running" && <Loader2 size={12} className="animate-spin" />}
-              {runState === "running" ? status : "Çıktı"}
-            </span>
-            {runState === "idle" && (
-              <button onClick={() => setOutput([])} className="flex items-center gap-1 hover:text-fg" title="Çıktıyı temizle">
-                <Trash2 size={12} />
-                Temizle
-              </button>
-            )}
-          </div>
-          <div ref={outRef} className="min-h-0 flex-1 overflow-auto px-4 pb-3 font-mono text-[12.5px] leading-relaxed">
-            {output.map((l, i) =>
-              l.kind === "img" ? (
-                <img key={i} src={l.text} alt="Grafik çıktısı" className="my-2 max-w-full rounded-lg bg-white ring-1 ring-line" />
-              ) : (
-                <div key={i} className={cn("whitespace-pre-wrap break-words", l.kind === "err" && "text-red-500", l.kind === "info" && "text-muted")}>
-                  {l.text}
-                </div>
-              ),
-            )}
-            {runState === "idle" && output.length === 0 && <span className="text-muted">Çıktı yok.</span>}
-          </div>
         </div>
       )}
 
