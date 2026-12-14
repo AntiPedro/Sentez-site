@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { AlertCircle, Check, ChevronRight, Copy, Download, FileText, Pencil, RefreshCw } from "lucide-react";
+import { AlertCircle, Check, ChevronLeft, ChevronRight, Copy, Download, FileText, Globe, Pencil, RefreshCw, Square, Volume2 } from "lucide-react";
 import type { Message } from "../types";
 import { Markdown } from "./Markdown";
 import { getError } from "../lib/errors";
 import { copyText, downloadFile, formatSize } from "../lib/utils";
+import { speak, stopSpeaking, ttsSupported, useSpeakingId } from "../lib/speech";
 import { cn } from "../utils/cn";
 
 type Props = {
@@ -12,7 +13,38 @@ type Props = {
   reasoningOpen: boolean;
   onEdit: (id: string, text: string) => void;
   onRegenerate: (id: string) => void;
+  /** Cevap dalları: bu mesaj bir dalın başıysa gezinme bilgisi */
+  branch?: { index: number; total: number; go: (target: number) => void };
+  voiceLang?: string;
 };
+
+function BranchNav({ branch }: { branch: NonNullable<Props["branch"]> }) {
+  const btn = "flex h-7 w-6 items-center justify-center rounded-full transition-colors hover:bg-surface hover:text-fg disabled:opacity-30 disabled:hover:bg-transparent";
+  return (
+    <div className="flex items-center text-xs text-muted" role="group" aria-label="Cevap dalları">
+      <button className={btn} aria-label="Önceki dal" disabled={branch.index <= 0} onClick={() => branch.go(branch.index - 1)}>
+        <ChevronLeft size={14} />
+      </button>
+      <span className="min-w-8 text-center tabular-nums">
+        {branch.index + 1}/{branch.total}
+      </span>
+      <button className={btn} aria-label="Sonraki dal" disabled={branch.index >= branch.total - 1} onClick={() => branch.go(branch.index + 1)}>
+        <ChevronRight size={14} />
+      </button>
+    </div>
+  );
+}
+
+function SpeakBtn({ id, text, lang }: { id: string; text: string; lang: string }) {
+  const speakingId = useSpeakingId();
+  if (!ttsSupported()) return null;
+  const on = speakingId === id;
+  return (
+    <ActionBtn label={on ? "Okumayı durdur" : "Sesli oku"} onClick={() => (on ? stopSpeaking() : speak(id, text, lang))}>
+      {on ? <Square size={13} fill="currentColor" /> : <Volume2 size={15} />}
+    </ActionBtn>
+  );
+}
 
 function ActionBtn({
   label,
@@ -84,7 +116,7 @@ function Reasoning({ text, streaming, defaultOpen }: { text: string; streaming: 
   );
 }
 
-export function MessageItem({ message: m, busy, reasoningOpen, onEdit, onRegenerate }: Props) {
+export function MessageItem({ message: m, busy, reasoningOpen, onEdit, onRegenerate, branch, voiceLang = "tr-TR" }: Props) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(m.content);
 
@@ -156,7 +188,8 @@ export function MessageItem({ message: m, busy, reasoningOpen, onEdit, onRegener
         )}
 
         {!editing && (
-          <div className="flex items-center opacity-0 transition focus-within:opacity-100 group-hover:opacity-100 max-md:opacity-100">
+          <div className={cn("flex items-center transition focus-within:opacity-100 group-hover:opacity-100 max-md:opacity-100", branch ? "opacity-100" : "opacity-0")}>
+            {branch && <BranchNav branch={branch} />}
             <CopyBtn text={m.content} />
             <ActionBtn
               label="Düzenle"
@@ -183,7 +216,14 @@ export function MessageItem({ message: m, busy, reasoningOpen, onEdit, onRegener
         <Reasoning text={m.reasoning} streaming={reasoningStreaming} defaultOpen={reasoningOpen || reasoningStreaming} />
       )}
 
-      {waiting && (
+      {m.searching && (
+        <div className="mb-2 flex items-center gap-2 text-sm text-muted">
+          <Globe size={14} />
+          <span className="shimmer-text">Web'de aranıyor…</span>
+        </div>
+      )}
+
+      {waiting && !m.searching && (
         <div className="flex h-8 items-center gap-1.5" aria-label="Yanıt hazırlanıyor">
           <span className="dot" />
           <span className="dot" style={{ animationDelay: "0.15s" }} />
@@ -193,13 +233,37 @@ export function MessageItem({ message: m, busy, reasoningOpen, onEdit, onRegener
 
       {m.content && (
         <div className={cn(streaming && "caret-wrap")}>
-          <Markdown text={m.content} />
+          <Markdown text={m.content} messageId={m.id} />
         </div>
       )}
 
       {m.image && (
         <div className="mt-3 inline-block overflow-hidden rounded-3xl border border-line">
           <img src={m.image} alt="Oluşturulan görsel" className="block h-auto w-full max-w-[420px]" />
+        </div>
+      )}
+
+      {m.sources && m.sources.length > 0 && (
+        <div className="mt-3">
+          <div className="mb-1.5 flex items-center gap-1.5 text-xs text-muted">
+            <Globe size={12} />
+            Kaynaklar
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {m.sources.map((src, i) => (
+              <a
+                key={src.url}
+                href={src.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={src.snippet}
+                className="flex max-w-[16rem] items-center gap-1.5 rounded-full border border-line px-2.5 py-1 text-xs transition-colors hover:bg-surface"
+              >
+                <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-hover text-[10px] tabular-nums">{i + 1}</span>
+                <span className="truncate">{src.title}</span>
+              </a>
+            ))}
+          </div>
         </div>
       )}
 
@@ -228,8 +292,10 @@ export function MessageItem({ message: m, busy, reasoningOpen, onEdit, onRegener
       )}
 
       {!streaming && m.status !== "error" && (
-        <div className="mt-2 flex items-center gap-0.5 opacity-0 transition focus-within:opacity-100 group-hover:opacity-100 max-md:opacity-100">
+        <div className={cn("mt-2 flex items-center gap-0.5 transition focus-within:opacity-100 group-hover:opacity-100 max-md:opacity-100", branch ? "opacity-100" : "opacity-0")}>
+          {branch && <BranchNav branch={branch} />}
           {m.content && <CopyBtn text={m.content} />}
+          {m.content && <SpeakBtn id={m.id} text={m.content} lang={voiceLang} />}
           <ActionBtn label="Yeniden üret" onClick={() => onRegenerate(m.id)} disabled={busy}>
             <RefreshCw size={15} />
           </ActionBtn>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Download } from "lucide-react";
+import { Download, PanelRight, Share2 } from "lucide-react";
 import type { Conversation } from "../types";
 
 const BUTTON = "flex h-10 w-10 items-center justify-center rounded-full transition-colors duration-150 hover:bg-surface";
@@ -59,7 +59,7 @@ section div{white-space:pre-wrap;word-break:break-word}</style>
   document.body.appendChild(frame);
 }
 
-export function HeaderActions({ chat }: { chat?: Conversation }) {
+export function HeaderActions({ chat, onShare, onCode, codeOpen }: { chat?: Conversation; onShare?: () => void; onCode?: () => void; codeOpen?: boolean }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -84,6 +84,17 @@ export function HeaderActions({ chat }: { chat?: Conversation }) {
   ];
 
   return (
+    <>
+    {onCode && (
+      <button onClick={onCode} aria-label="Kod panelini aç/kapat" aria-pressed={codeOpen} title="Kod paneli" className={`${BUTTON} ${codeOpen ? "bg-surface" : ""}`}>
+        <PanelRight size={18} />
+      </button>
+    )}
+    {onShare && (
+      <button onClick={onShare} aria-label="Sohbeti paylaş" title="Paylaş" className={BUTTON}>
+        <Share2 size={18} />
+      </button>
+    )}
     <div ref={ref} className="relative">
       <button
         onClick={() => setOpen((o) => !o)}
@@ -111,5 +122,6 @@ export function HeaderActions({ chat }: { chat?: Conversation }) {
         </div>
       )}
     </div>
+    </>
   );
 }

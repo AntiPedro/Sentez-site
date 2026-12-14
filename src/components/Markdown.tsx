@@ -1,8 +1,9 @@
-import { Fragment, useEffect, useState, type ReactNode } from "react";
-import { Check, ChevronDown, ChevronUp, Copy, Download, Eye, WrapText } from "lucide-react";
+import { Fragment, useContext, useEffect, useState, type ReactNode } from "react";
+import { Check, ChevronDown, ChevronUp, Copy, Download, Eye, PanelRightOpen, WrapText } from "lucide-react";
 import type { HLJSApi } from "highlight.js";
 import { copyText } from "../lib/utils";
 import { cn } from "../utils/cn";
+import { CodePanelContext } from "../lib/codePanel";
 
 /** highlight.js ilk kod bloğunda yüklenir; açılış paketini küçük tutar. */
 let hljsPromise: Promise<HLJSApi> | null = null;
@@ -75,7 +76,23 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
   return out;
 }
 
-function CodeBlock({ code, lang }: { code: string; lang: string }) {
+/** Renklendirilmiş kod (yan panelde de kullanılır). */
+export function HighlightedCode({ code, lang, wrap }: { code: string; lang: string; wrap?: boolean }) {
+  const hljs = useHljs();
+  const language = hljs?.getLanguage(lang) ? lang : "";
+  const html = hljs && language ? hljs.highlight(code, { language }).value : null;
+  return (
+    <pre className={cn("px-4 py-3 text-[13px] leading-relaxed", wrap ? "whitespace-pre-wrap break-words" : "overflow-x-auto")}>
+      {html === null ? (
+        <code className="font-mono">{code}</code>
+      ) : (
+        <code className="hljs font-mono" dangerouslySetInnerHTML={{ __html: html }} />
+      )}
+    </pre>
+  );
+}
+
+function CodeBlock({ code, lang, onOpenPanel }: { code: string; lang: string; onOpenPanel?: () => void }) {
   const [copied, setCopied] = useState(false);
   const [wrap, setWrap] = useState(false);
   const [preview, setPreview] = useState(false);
@@ -110,6 +127,12 @@ function CodeBlock({ code, lang }: { code: string; lang: string }) {
             <button onClick={() => setPreview((v) => !v)} className={btn} aria-pressed={preview}>
               <Eye size={13} />
               {preview ? "Kod" : "Önizle"}
+            </button>
+          )}
+          {onOpenPanel && (
+            <button onClick={onOpenPanel} className={btn} title="Yan panelde aç">
+              <PanelRightOpen size={13} />
+              <span className="max-sm:hidden">Yan panel</span>
             </button>
           )}
           {!preview && (
@@ -269,15 +292,27 @@ function parse(src: string): Block[] {
   return blocks;
 }
 
-export function Markdown({ text }: { text: string }) {
+export function Markdown({ text, messageId }: { text: string; messageId?: string }) {
   const blocks = parse(text);
+  const panel = useContext(CodePanelContext);
+  let codeIndex = 0;
   return (
     <div className="text-[15px] leading-7">
       {blocks.map((b, idx) => {
         const k = `b${idx}`;
         switch (b.t) {
           case "code":
-            return <CodeBlock key={k} code={b.code} lang={b.lang} />;
+          {
+            const index = codeIndex++;
+            return (
+              <CodeBlock
+                key={k}
+                code={b.code}
+                lang={b.lang}
+                onOpenPanel={panel && messageId ? () => panel.open(messageId, index) : undefined}
+              />
+            );
+          }
           case "h": {
             const cls =
               b.level <= 2

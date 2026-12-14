@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Brain,
+  BarChart3,
   Check,
+  Cloud,
   Copy,
   Database,
   Download,
@@ -13,6 +16,7 @@ import {
   Monitor,
   Moon,
   Palette,
+  Puzzle,
   RefreshCw,
   Search,
   Sparkles,
@@ -28,9 +32,11 @@ import { isImageModel, prettyName } from "../lib/models";
 import { copyText, downloadFile, formatSize } from "../lib/utils";
 import type { ApiModel } from "../types";
 import { Modal } from "./Modal";
+import { AccountTab, FeaturesTab, MemoryTab, UsageTab, type Ext } from "./SettingsExtra";
+import { Row, Section, Segmented, StatusPill, Switch, btnCls, inputCls } from "./SettingsUi";
 import { cn } from "../utils/cn";
 
-export type SettingsTab = "general" | "appearance" | "instructions" | "api" | "data" | "about";
+export type SettingsTab = "general" | "appearance" | "instructions" | "features" | "memory" | "account" | "usage" | "api" | "data" | "about";
 
 type Props = {
   settings: Settings;
@@ -42,121 +48,23 @@ type Props = {
   onClearAll: () => void;
   onClose: () => void;
   initialTab?: SettingsTab;
+  ext: Ext;
 };
 
 const TABS: { id: SettingsTab; label: string; icon: typeof User; keywords: string }[] = [
   { id: "general", label: "Genel", icon: User, keywords: "profil ad isim enter gönder muhakeme düşünme karşılama" },
   { id: "appearance", label: "Görünüm", icon: Palette, keywords: "tema koyu açık sistem yazı boyutu font" },
   { id: "instructions", label: "Talimatlar", icon: Sparkles, keywords: "özel talimat sistem prompt kişiselleştirme hız yanıt demo" },
+  { id: "account", label: "Hesap ve eşitleme", icon: Cloud, keywords: "supabase giriş hesap telefon senkron eşitleme bulut google e-posta" },
+  { id: "memory", label: "Hafıza", icon: Brain, keywords: "hafıza hatırla bellek kişisel bilgi unut" },
+  { id: "features", label: "Özellikler", icon: Puzzle, keywords: "web arama ses mikrofon sesli okuma kod paneli belge pdf eklenti tavily" },
+  { id: "usage", label: "Kullanım", icon: BarChart3, keywords: "kullanım sayaç token mesaj istatistik" },
   { id: "api", label: "API", icon: KeyRound, keywords: "anahtar key bağlantı model endpoint sentez token" },
   { id: "data", label: "Veriler", icon: Database, keywords: "sohbet dışa aktar sil temizle depolama gizlilik" },
   { id: "about", label: "Kısayollar ve hakkında", icon: Keyboard, keywords: "kısayol klavye ctrl hakkında sürüm github" },
 ];
 
 /* ─────────────── Küçük yapı taşları ─────────────── */
-
-function Section({ title, desc, children }: { title: string; desc?: string; children: React.ReactNode }) {
-  return (
-    <section className="mb-8 last:mb-0">
-      <div className="mb-1">
-        <h3 className="text-[15px] font-semibold tracking-tight">{title}</h3>
-        {desc && <p className="mt-0.5 text-[13px] leading-5 text-muted">{desc}</p>}
-      </div>
-      <div className="divide-y divide-line">{children}</div>
-    </section>
-  );
-}
-
-function Row({
-  title,
-  desc,
-  children,
-  stack,
-}: {
-  title: string;
-  desc?: React.ReactNode;
-  children?: React.ReactNode;
-  stack?: boolean;
-}) {
-  return (
-    <div
-      className={cn(
-        "flex gap-3 py-4",
-        stack ? "flex-col" : "flex-col sm:flex-row sm:items-center sm:justify-between sm:gap-8",
-      )}
-    >
-      <div className="min-w-0">
-        <div className="text-sm font-medium">{title}</div>
-        {desc && <div className="mt-0.5 text-[13px] leading-5 text-muted">{desc}</div>}
-      </div>
-      {children !== undefined && <div className={cn(!stack && "shrink-0")}>{children}</div>}
-    </div>
-  );
-}
-
-const inputCls =
-  "w-full rounded-xl bg-surface px-3.5 py-2.5 text-sm outline-none ring-1 ring-line transition placeholder:text-muted/70 focus:ring-2 focus:ring-fg/30";
-
-const btnCls =
-  "inline-flex items-center justify-center gap-1.5 rounded-xl bg-surface px-3.5 py-2 text-sm ring-1 ring-line transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-surface";
-
-function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <button
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={() => onChange(!checked)}
-      className={cn(
-        "relative h-[26px] w-[46px] rounded-full transition-colors duration-300",
-        checked ? "bg-ink" : "bg-hover ring-1 ring-inset ring-line",
-      )}
-    >
-      <span
-        className={cn(
-          "absolute left-[3px] top-[3px] h-5 w-5 rounded-full shadow-sm transition-transform duration-300 ease-smooth",
-          checked ? "translate-x-5 bg-ink-fg" : "translate-x-0 bg-muted",
-        )}
-      />
-    </button>
-  );
-}
-
-function Segmented<T extends string>({
-  value,
-  options,
-  onChange,
-}: {
-  value: T;
-  options: { value: T; label: string }[];
-  onChange: (v: T) => void;
-}) {
-  const idx = Math.max(0, options.findIndex((o) => o.value === value));
-  return (
-    <div
-      className="relative grid rounded-xl bg-surface p-[3px] ring-1 ring-line"
-      style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
-    >
-      <span
-        aria-hidden
-        className="absolute inset-y-[3px] left-[3px] rounded-[9px] bg-ink shadow-sm transition-transform duration-300 ease-smooth"
-        style={{ width: `calc((100% - 6px) / ${options.length})`, transform: `translateX(${idx * 100}%)` }}
-      />
-      {options.map((o) => (
-        <button
-          key={o.value}
-          onClick={() => onChange(o.value)}
-          className={cn(
-            "relative z-10 rounded-[9px] px-3.5 py-1.5 text-[13px] transition-colors duration-300",
-            value === o.value ? "font-medium text-ink-fg" : "text-muted hover:text-fg",
-          )}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 function ThemeCard({ mode, label, active, onClick }: { mode: ThemeMode; label: string; active: boolean; onClick: () => void }) {
   const Preview = ({ dark }: { dark: boolean }) => (
@@ -219,23 +127,6 @@ function Kbd({ children }: { children: React.ReactNode }) {
   );
 }
 
-function StatusPill({ tone, children }: { tone: "ok" | "warn" | "off" | "load"; children: React.ReactNode }) {
-  return (
-    <span className="inline-flex items-center gap-2 rounded-full bg-surface px-3 py-1.5 text-xs ring-1 ring-line">
-      <span
-        className={cn(
-          "h-2 w-2 rounded-full",
-          tone === "ok" && "bg-emerald-500",
-          tone === "warn" && "bg-amber-500",
-          tone === "off" && "bg-muted/60",
-          tone === "load" && "animate-pulse bg-muted",
-        )}
-      />
-      {children}
-    </span>
-  );
-}
-
 /* ─────────────── Pencere ─────────────── */
 
 export function SettingsModal(props: Props) {
@@ -249,7 +140,7 @@ export function SettingsModal(props: Props) {
   );
 }
 
-function SettingsBody({ settings, onChange, convs, models, modelStatus, onRefreshModels, onClearAll, onClose, initialTab }: Props) {
+function SettingsBody({ settings, onChange, convs, models, modelStatus, onRefreshModels, onClearAll, onClose, initialTab, ext }: Props) {
   const [tab, setTab] = useState<SettingsTab>(initialTab ?? "general");
   const [query, setQuery] = useState("");
   const contentRef = useRef<HTMLDivElement>(null);
@@ -324,6 +215,10 @@ function SettingsBody({ settings, onChange, convs, models, modelStatus, onRefres
             {tab === "general" && <GeneralTab settings={settings} set={set} />}
             {tab === "appearance" && <AppearanceTab settings={settings} set={set} />}
             {tab === "instructions" && <InstructionsTab settings={settings} set={set} />}
+            {tab === "account" && <AccountTab settings={settings} set={set} ext={ext} />}
+            {tab === "memory" && <MemoryTab settings={settings} set={set} ext={ext} />}
+            {tab === "features" && <FeaturesTab settings={settings} set={set} />}
+            {tab === "usage" && <UsageTab ext={ext} />}
             {tab === "api" && (
               <ApiTab settings={settings} set={set} models={models} status={modelStatus} onRefresh={onRefreshModels} />
             )}

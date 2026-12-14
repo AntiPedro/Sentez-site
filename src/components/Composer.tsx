@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, ArrowUp, FileText, ImagePlus, Paperclip, Plus, Sparkles, Square, X, Image as ImageIcon } from "lucide-react";
+import { AlertCircle, ArrowUp, FileText, Globe, ImagePlus, Loader2, Mic, Paperclip, Plus, Sparkles, Square, X, Image as ImageIcon } from "lucide-react";
 import type { ApiModel, Attachment, Effort } from "../types";
 import { formatSize, uid } from "../lib/utils";
+import { extractText, isDocument } from "../lib/documents";
+import { useDictation } from "../lib/speech";
 import { ERRORS, type ErrorCode } from "../lib/errors";
 import { ModelPicker } from "./ModelPicker";
 import { Popover } from "./Popover";
@@ -20,6 +22,9 @@ type Props = {
   canGenerateImage: boolean;
   onImageMode: (on: boolean) => void;
   enterToSend?: boolean;
+  webSearch: boolean;
+  onWebSearch: (on: boolean) => void;
+  voiceLang: string;
 };
 
 const MAX_FILES = 5;
@@ -33,6 +38,9 @@ function readFile(file: File): Promise<Attachment> {
       fr.onload = () => resolve({ ...base, dataUrl: String(fr.result) });
       fr.onerror = () => resolve(base);
       fr.readAsDataURL(file);
+    } else if (isDocument(file)) {
+      // Belgeden soru sorma: metni çıkar
+      extractText(file).then((t) => resolve(t ? { ...base, ...t } : base));
     } else {
       resolve(base);
     }
@@ -81,6 +89,9 @@ export function Composer({
   canGenerateImage,
   onImageMode,
   enterToSend = true,
+  webSearch,
+  onWebSearch,
+  voiceLang,
 }: Props) {
   const [text, setText] = useState("");
   const [files, setFiles] = useState<Attachment[]>([]);
@@ -91,6 +102,10 @@ export function Composer({
   const [menuOpen, setMenuOpen] = useState(false);
   const [notice, setNotice] = useState<ErrorCode | null>(null);
   const noticeTimer = useRef<number | undefined>(undefined);
+  const [reading, setReading] = useState(0);
+  const dictation = useDictation(voiceLang, (t) =>
+    setText((cur) => (cur && !/\s$/.test(cur) ? cur + " " : cur) + t.trim()),
+  );
 
   const showNotice = (code: ErrorCode) => {
     setNotice(code);
@@ -110,10 +125,11 @@ export function Composer({
     el.style.height = Math.min(el.scrollHeight, 220) + "px";
   }, [text]);
 
-  const canSend = (text.trim().length > 0 || files.length > 0) && !streaming;
+  const canSend = (text.trim().length > 0 || files.length > 0) && !streaming && reading === 0;
 
   const submit = () => {
     if (!canSend) return;
+    if (dictation.listening) dictation.stop();
     onSend(text, files);
     setText("");
     setFiles([]);
@@ -127,8 +143,13 @@ export function Composer({
     else if (incoming.length > room) showNotice("file_too_many");
     const arr = fits.slice(0, Math.max(0, room));
     if (!arr.length) return;
-    const read = await Promise.all(arr.map(readFile));
-    setFiles((f) => [...f, ...read].slice(0, MAX_FILES));
+    setReading((n) => n + 1);
+    try {
+      const read = await Promise.all(arr.map(readFile));
+      setFiles((f) => [...f, ...read].slice(0, MAX_FILES));
+    } finally {
+      setReading((n) => n - 1);
+    }
   };
 
   return (
@@ -164,6 +185,21 @@ export function Composer({
         </div>
       )}
 
+      {reading > 0 && (
+        <div className="mb-2 flex items-center gap-2 px-3 pt-1 text-xs text-muted">
+          <Loader2 size={13} className="animate-spin" />
+          Belge okunuyor…
+        </div>
+      )}
+
+      {dictation.error && dictation.error !== "unsupported" && (
+        <div className="mb-2 px-3 pt-1 text-xs text-red-500">
+          {dictation.error === "not-allowed" || dictation.error === "service-not-allowed"
+            ? "Mikrofon izni verilmedi. Tarayıcı ayarlarından izin ver."
+            : "Sesli giriş çalışmadı. Tekrar dene."}
+        </div>
+      )}
+
       {files.length > 0 && (
         <div className="mb-2 flex flex-wrap gap-2 px-1 pt-1">
           {files.map((f) => (
@@ -180,7 +216,10 @@ export function Composer({
               )}
               <span className="max-w-[140px]">
                 <span className="block truncate text-xs font-medium">{f.name}</span>
-                <span className="block text-[11px] text-muted">{formatSize(f.size)}</span>
+                <span className="block text-[11px] text-muted">
+                  {formatSize(f.size)}
+                  {f.text ? ` · okundu${f.truncated ? " (kısmen)" : ""}` : ""}
+                </span>
               </span>
               <button
                 aria-label="Eki kaldır"
@@ -196,7 +235,7 @@ export function Composer({
 
       <textarea
         ref={taRef}
-        value={text}
+        value={dictation.listening && dictation.interim ? text + (text && !/\s$/.test(text) ? " " : "") + dictation.interim : text}
         rows={1}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
@@ -214,7 +253,7 @@ export function Composer({
             addFiles(imgs);
           }
         }}
-        placeholder={isImage ? "Oluşturmak istediğin görseli anlat…" : "Bir mesaj yaz…"}
+        placeholder={dictation.listening ? "Dinliyorum… konuş" : isImage ? "Oluşturmak istediğin görseli anlat…" : "Bir mesaj yaz…"}
         className="block max-h-[220px] w-full resize-none bg-transparent px-3 pb-2 pt-2 text-[15px] leading-6 outline-none placeholder:text-muted"
       />
 
@@ -275,6 +314,18 @@ export function Composer({
                 photoRef.current?.click();
               }}
             />
+            {!isImage && (
+              <MenuItem
+                icon={<Globe size={16} />}
+                label="Web'de ara"
+                active={webSearch}
+                onClick={() => {
+                  setMenuOpen(false);
+                  onWebSearch(!webSearch);
+                  taRef.current?.focus();
+                }}
+              />
+            )}
             {canGenerateImage && (
               <MenuItem
                 icon={<Sparkles size={16} />}
@@ -288,6 +339,18 @@ export function Composer({
               />
             )}
           </Popover>
+
+          {webSearch && !isImage && (
+            <button
+              onClick={() => onWebSearch(false)}
+              title="Web aramasını kapat"
+              className="animate-pop inline-flex h-9 items-center gap-1.5 rounded-full bg-ink pl-3 pr-2.5 text-[13px] font-medium text-ink-fg transition-opacity hover:opacity-85"
+            >
+              <Globe size={15} />
+              <span className="max-sm:hidden">Web</span>
+              <X size={13} className="opacity-70" />
+            </button>
+          )}
 
           {isImage && (
             <button
@@ -303,6 +366,21 @@ export function Composer({
         </div>
 
         <div className="flex items-center gap-2">
+          {dictation.supported && (
+            <button
+              onClick={() => (dictation.listening ? dictation.stop() : dictation.start())}
+              aria-label={dictation.listening ? "Dinlemeyi durdur" : "Sesli giriş"}
+              aria-pressed={dictation.listening}
+              title={dictation.listening ? "Dinlemeyi durdur" : "Sesli giriş"}
+              className={cn(
+                "relative flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-150",
+                dictation.listening ? "bg-red-500 text-white" : "text-muted ring-1 ring-line hover:bg-hover hover:text-fg",
+              )}
+            >
+              {dictation.listening && <span className="absolute inset-0 animate-ping rounded-full bg-red-500/40" />}
+              <Mic size={16} className="relative" />
+            </button>
+          )}
           <ModelPicker models={models} selected={selected} onSelect={onSelect} effort={effort} onEffort={onEffort} />
           {streaming ? (
             <button

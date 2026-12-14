@@ -7,6 +7,15 @@ import { useChat } from "./lib/useChat";
 import { isImageModel, prettyName } from "./lib/models";
 import { HeaderActions } from "./components/HeaderActions";
 import { Sidebar } from "./components/Sidebar";
+import { CodePanel } from "./components/CodePanel";
+import { ShareModal } from "./components/ShareModal";
+import { AuthModal } from "./components/AuthModal";
+import { CodePanelContext } from "./lib/codePanel";
+import { extractCodeBlocks } from "./lib/codeBlocks";
+import { useAuth } from "./lib/useAuth";
+import { useMeta, dayKey } from "./lib/useMeta";
+import { useSync } from "./lib/useSync";
+import { speak } from "./lib/speech";
 import { Composer } from "./components/Composer";
 import { MessageItem } from "./components/MessageItem";
 import { SearchModal } from "./components/SearchModal";
@@ -25,6 +34,13 @@ const DEFAULT_SETTINGS: Settings = {
   systemPrompt: "",
   fontSize: "md",
   enterToSend: true,
+  memoryEnabled: true,
+  searchKey: "",
+  voiceLang: "tr-TR",
+  autoRead: false,
+  autoOpenCode: true,
+  supabaseUrl: "",
+  supabaseKey: "",
 };
 
 const FONT_PX = { sm: 15, md: 16, lg: 17.5 } as const;
@@ -67,7 +83,45 @@ export default function App() {
   }, [models, selected]);
   const isImage = isImageModel(models.find((m) => m.id === modelId));
 
-  const chat = useChat({ settings, modelId, isImage, effort });
+  const auth = useAuth(settings);
+  const metaApi = useMeta();
+  const [webSearch, setWebSearch] = useState<boolean>(() => loadJSON("sentez:web", false));
+  useEffect(() => saveJSON("sentez:web", webSearch), [webSearch]);
+  const memoryTexts = useMemo(() => metaApi.memories.map((m) => m.text), [metaApi.memories]);
+
+  const chat = useChat({
+    settings,
+    modelId,
+    isImage,
+    effort,
+    webSearch,
+    memories: memoryTexts,
+    addMemory: metaApi.addMemory,
+    onUsage: metaApi.recordUsage,
+    onDone: (id, content) => {
+      if (settings.autoRead) speak(id, content, settings.voiceLang);
+    },
+  });
+  const sync = useSync({
+    client: auth.client,
+    userId: auth.user?.id ?? null,
+    convs: chat.convs,
+    setConvs: chat.setConvs,
+    streamingConvId: chat.streaming?.convId ?? null,
+    meta: metaApi.meta,
+    setMeta: metaApi.setMeta,
+    device: metaApi.device,
+  });
+  const [authOpen, setAuthOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  useEffect(() => {
+    if (auth.user) setAuthOpen(false);
+  }, [auth.user]);
+
+  // Kod paneli
+  const [panel, setPanel] = useState<{ msgId: string; file: number } | null>(null);
+  const [panelWidth, setPanelWidth] = useState<number>(() => loadJSON("sentez:panelw", 580));
+  const dismissed = useRef(new Set<string>());
 
   // Görsel modundan çıkınca dönülecek son metin modeli
   const lastTextModel = useRef<string>("");
@@ -82,6 +136,70 @@ export default function App() {
     }
   };
   const { active, streaming } = chat;
+
+  // ── Kod paneli türevleri
+  const panelMsg = panel ? active?.messages.find((m) => m.id === panel.msgId) : undefined;
+  const panelContent = panelMsg?.content ?? "";
+  const panelFiles = useMemo(() => extractCodeBlocks(panelContent), [panelContent]);
+  const panelOpen = !!panelMsg && panelFiles.length > 0;
+  const lastMsg = active?.messages[active.messages.length - 1];
+
+  const closePanel = useCallback(() => {
+    setPanel((p) => {
+      if (p) dismissed.current.add(p.msgId);
+      return null;
+    });
+  }, []);
+
+  useEffect(() => setPanel(null), [chat.activeId]);
+
+  // Site/HTML kodu yazılmaya başlayınca paneli otomatik aç
+  useEffect(() => {
+    if (!settings.autoOpenCode || !lastMsg || lastMsg.role !== "assistant" || lastMsg.status !== "streaming") return;
+    if (dismissed.current.has(lastMsg.id) || panel?.msgId === lastMsg.id) return;
+    const files = extractCodeBlocks(lastMsg.content);
+    const i = files.findIndex((f) => (f.lang === "html" || f.lang === "svg" || /^\s*<!doctype html/i.test(f.code)) && f.code.length > 60);
+    if (i >= 0) setPanel({ msgId: lastMsg.id, file: i });
+  }, [lastMsg, settings.autoOpenCode, panel?.msgId]);
+
+  const codeCtx = useMemo(
+    () => ({
+      open: (msgId: string, index: number) => {
+        dismissed.current.delete(msgId);
+        setPanel({ msgId, file: index });
+      },
+    }),
+    [],
+  );
+
+  const lastCodeMsg = useMemo(() => {
+    if (!active) return undefined;
+    for (let i = active.messages.length - 1; i >= 0; i--) {
+      const m = active.messages[i];
+      if (m.role === "assistant" && m.content.includes("```") && extractCodeBlocks(m.content).length) return m;
+    }
+    return undefined;
+  }, [active]);
+
+  const startResize = (e: React.PointerEvent) => {
+    e.preventDefault();
+    let w = panelWidth;
+    const move = (ev: PointerEvent) => {
+      w = Math.round(Math.min(Math.max(window.innerWidth - ev.clientX, 340), Math.min(980, window.innerWidth * 0.75)));
+      setPanelWidth(w);
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      document.body.style.userSelect = "";
+      saveJSON("sentez:panelw", w);
+    };
+    document.body.style.userSelect = "none";
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
+  const usageToday = metaApi.usageByDay[dayKey()];
 
   // Ayarları kaydet
   useEffect(() => saveJSON("sentez:settings", settings), [settings]);
@@ -173,6 +291,9 @@ export default function App() {
       canGenerateImage={!!imageModel}
       onImageMode={setImageMode}
       enterToSend={settings.enterToSend}
+      webSearch={webSearch}
+      onWebSearch={setWebSearch}
+      voiceLang={settings.voiceLang}
     />
   );
 
@@ -182,6 +303,7 @@ export default function App() {
   const live = !!resolveApiKey(settings);
 
   return (
+    <CodePanelContext.Provider value={codeCtx}>
     <div className="flex h-full overflow-hidden bg-bg text-fg">
       <Sidebar
         userName={settings.userName.trim()}
@@ -191,7 +313,31 @@ export default function App() {
         }}
         open={sidebarOpen}
         convs={chat.convs}
+        folders={metaApi.folders}
         activeId={chat.activeId}
+        onTogglePin={chat.togglePin}
+        onMove={chat.moveToFolder}
+        onCreateFolder={metaApi.addFolder}
+        onRenameFolder={metaApi.renameFolder}
+        onDeleteFolder={(id) => {
+          metaApi.deleteFolder(id);
+          chat.releaseFolder(id);
+        }}
+        account={{
+          email: auth.user?.email ?? null,
+          configured: auth.configured,
+          status: sync.status,
+          onClick: () => {
+            if (isMobile()) setSidebarOpen(false);
+            if (!auth.user && auth.configured) setAuthOpen(true);
+            else openSettings("account");
+          },
+        }}
+        usageToday={{ msgs: usageToday?.msgs ?? 0, tokens: (usageToday?.tokensIn ?? 0) + (usageToday?.tokensOut ?? 0) }}
+        onUsage={() => {
+          openSettings("usage");
+          if (isMobile()) setSidebarOpen(false);
+        }}
         onNew={() => {
           chat.newChat();
           if (isMobile()) setSidebarOpen(false);
@@ -231,7 +377,22 @@ export default function App() {
             {active && <span className="truncate text-sm text-muted max-md:hidden">{active.title}</span>}
           </div>
           <div className="flex items-center gap-1">
-          <HeaderActions chat={active ?? undefined} />
+          <HeaderActions
+            chat={active ?? undefined}
+            onShare={active?.messages.length ? () => setShareOpen(true) : undefined}
+            codeOpen={panelOpen}
+            onCode={
+              lastCodeMsg || panelOpen
+                ? () => {
+                    if (panelOpen) closePanel();
+                    else if (lastCodeMsg) {
+                      dismissed.current.delete(lastCodeMsg.id);
+                      setPanel({ msgId: lastCodeMsg.id, file: 0 });
+                    }
+                  }
+                : undefined
+            }
+          />
           {!sidebarOpen && (
             <button
               onClick={() => openSettings()}
@@ -281,16 +442,26 @@ export default function App() {
           <>
             <div ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
               <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 pb-10 pt-4 sm:px-6">
-                {active!.messages.map((m) => (
-                  <MessageItem
-                    key={m.id}
-                    message={m}
-                    busy={!!streaming}
-                    reasoningOpen={settings.reasoningOpen}
-                    onEdit={chat.editAndResend}
-                    onRegenerate={chat.regenerate}
-                  />
-                ))}
+                {active!.messages.map((m, i) => {
+                  const forkKey = i > 0 ? active!.messages[i - 1].id : "root";
+                  const fork = active!.forks?.[forkKey];
+                  return (
+                    <MessageItem
+                      key={m.id}
+                      message={m}
+                      busy={!!streaming}
+                      reasoningOpen={settings.reasoningOpen}
+                      onEdit={chat.editAndResend}
+                      onRegenerate={chat.regenerate}
+                      voiceLang={settings.voiceLang}
+                      branch={
+                        fork && fork.variants.length > 1
+                          ? { index: fork.current, total: fork.variants.length, go: (t) => chat.switchBranch(forkKey, t) }
+                          : undefined
+                      }
+                    />
+                  );
+                })}
               </div>
             </div>
             <div className="relative shrink-0 px-4 pb-4 sm:px-6">
@@ -326,9 +497,35 @@ export default function App() {
         )}
       </main>
 
+      {panelOpen && panel && (
+        <>
+          <div
+            onPointerDown={startResize}
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Paneli yeniden boyutlandır"
+            className="hidden w-1 shrink-0 cursor-col-resize bg-line/60 transition-colors hover:bg-fg/30 md:block"
+          />
+          <aside
+            style={{ ["--pw" as string]: `${panelWidth}px` }}
+            className="animate-fade-in fixed inset-0 z-50 bg-bg md:static md:z-auto md:w-[var(--pw)] md:min-w-[340px] md:max-w-[75vw] md:shrink-0"
+          >
+            <CodePanel
+              key={panel.msgId}
+              files={panelFiles}
+              fileIndex={Math.min(panel.file, panelFiles.length - 1)}
+              onFile={(i) => setPanel({ msgId: panel.msgId, file: i })}
+              streaming={panelMsg?.status === "streaming"}
+              onClose={closePanel}
+            />
+          </aside>
+        </>
+      )}
+
       {searchOpen && (
         <SearchModal
           convs={chat.convs}
+          folders={metaApi.folders}
           onClose={() => setSearchOpen(false)}
           onSelect={(id) => {
             chat.selectConversation(id);
@@ -346,11 +543,30 @@ export default function App() {
           modelStatus={status}
           onRefreshModels={refresh}
           initialTab={settingsTab}
+          ext={{
+            auth,
+            sync,
+            metaApi,
+            onOpenAuth: () => {
+              setSettingsOpen(false);
+              setAuthOpen(true);
+            },
+          }}
           onClearAll={chat.clearAll}
           onClose={() => setSettingsOpen(false)}
         />
         </Suspense>
       )}
+      {shareOpen && active && (
+        <ShareModal
+          conv={active}
+          auth={auth}
+          onShareId={(shareId) => chat.patchConv(active.id, { shareId })}
+          onClose={() => setShareOpen(false)}
+        />
+      )}
+      {authOpen && <AuthModal auth={auth} onClose={() => setAuthOpen(false)} onSetup={() => openSettings("account")} />}
     </div>
+    </CodePanelContext.Provider>
   );
 }

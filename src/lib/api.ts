@@ -1,4 +1,6 @@
-import type { Attachment, Effort, Message, Settings } from "../types";
+import type { Attachment, Effort, Message, Settings, Source } from "../types";
+import { buildDocumentContext } from "./documents";
+import { sourcesPrompt } from "./webSearch";
 import type { ErrorCode } from "./errors";
 
 /* ───────────────────────── SENTEZ API AYARLARI ─────────────────────────
@@ -89,7 +91,7 @@ function userContent(content: string, attachments?: Attachment[]): string | Chat
   if (!attachments?.length) return content;
   const images = attachments.filter((a) => a.mime.startsWith("image/") && a.dataUrl);
   const others = attachments.filter((a) => !images.includes(a));
-  const text = [content, ...others.map((a) => `[Ekli dosya: ${a.name}]`)].filter(Boolean).join("\n\n");
+  const text = [content, ...others.map((a) => (a.text ? `[Ekli belge: ${a.name}]` : `[Ekli dosya: ${a.name}]`))].filter(Boolean).join("\n\n");
   if (!images.length) return text;
   return [
     { type: "text", text: text || "Bu görseli incele." },
@@ -97,10 +99,41 @@ function userContent(content: string, attachments?: Attachment[]): string | Chat
   ];
 }
 
-export function buildChatMessages(history: Message[], systemPrompt: string, userName: string): ChatMessage[] {
+export const MEMORY_INSTRUCTION =
+  "Hafıza: Kullanıcı hakkında kalıcı ve işe yarar bir bilgi öğrenirsen (adı, mesleği, tercihleri, devam eden projeleri, kısıtlamaları) " +
+  "ya da senden bir şeyi hatırlamanı isterse, yanıtının EN SONUNA ayrı bir satırda <memory>kısa ve net bilgi</memory> etiketi ekle " +
+  "(her bilgi için ayrı etiket). Şifre, kart numarası gibi hassas veya geçici bilgileri kaydetme. Bu etiketten yanıtında söz etme.";
+
+export type PromptOpts = {
+  systemPrompt: string;
+  userName: string;
+  memoryEnabled?: boolean;
+  memories?: string[];
+  /** undefined: web araması kapalı; dizi: arama yapıldı */
+  sources?: Source[];
+};
+
+export function buildChatMessages(history: Message[], o: PromptOpts): ChatMessage[] {
+  const lastUser = [...history].reverse().find((m) => m.role === "user");
+  const docs = new Map<string, Attachment>();
+  for (const m of history) for (const a of m.attachments ?? []) if (a.text) docs.set(a.id, a);
+  const docContext = buildDocumentContext([...docs.values()], lastUser?.content ?? "");
+
   const sys = [
-    systemPrompt.trim(),
-    userName.trim() ? `Kullanıcının adı: ${userName.trim()}.` : "",
+    o.systemPrompt.trim(),
+    o.userName.trim() ? `Kullanıcının adı: ${o.userName.trim()}.` : "",
+    o.memoryEnabled
+      ? [
+          MEMORY_INSTRUCTION,
+          o.memories?.length ? `Kullanıcı hakkında hatırladıkların:\n${o.memories.map((t) => `- ${t}`).join("\n")}` : "",
+        ]
+          .filter(Boolean)
+          .join("\n\n")
+      : "",
+    docContext
+      ? `Kullanıcı aşağıdaki belge(ler)i yükledi. Belgeyle ilgili soruları öncelikle bu içeriğe dayanarak yanıtla; cevap belgede yoksa bunu açıkça söyle.\n\n${docContext}`
+      : "",
+    o.sources ? sourcesPrompt(o.sources) : "",
   ]
     .filter(Boolean)
     .join("\n\n");

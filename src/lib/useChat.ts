@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Attachment, Conversation, Effort, Message, Settings } from "../types";
-import { loadJSON, saveJSON, uid } from "./utils";
+import type { Attachment, Conversation, Effort, Message, Settings, Source, UsageDay } from "../types";
+import { loadJSON, saveJSON, trySaveJSON, uid } from "./utils";
 import { buildReply } from "./mock";
 import type { ErrorCode } from "./errors";
 import { ApiError, buildChatMessages, generateImage, resolveApiKey, streamChat } from "./api";
 import { modelThinks } from "./models";
 import { makeTitle, UNTITLED } from "./title";
+import { webSearch } from "./webSearch";
 
 const KEY = "sentez:conversations";
 const ACTIVE_KEY = "sentez:active";
@@ -21,6 +22,50 @@ function loadConvs(): Conversation[] {
   }));
 }
 
+
+/** Akış sırasında ve sonunda <memory>…</memory> etiketlerini gizler. */
+export function stripMemory(text: string): string {
+  return text
+    .replace(/<memory>[\s\S]*?<\/memory>/g, "")
+    .replace(/<memory>[\s\S]*$/, "")
+    .replace(/<m(e(m(o(r(y)?)?)?)?)?$/, "")
+    .trimEnd();
+}
+
+function extractMemories(text: string): string[] {
+  return [...text.matchAll(/<memory>([\s\S]*?)<\/memory>/g)].map((m) => m[1].trim()).filter(Boolean);
+}
+
+const estTokens = (chars: number) => Math.ceil(chars / 3.6);
+
+function messageChars(msgs: { content: string | { type: string; text?: string }[] }[]): number {
+  let n = 0;
+  for (const m of msgs) {
+    if (typeof m.content === "string") n += m.content.length;
+    else for (const p of m.content) n += p.text?.length ?? 0;
+  }
+  return n;
+}
+
+/** Bir noktadan sonrasını "dal" olarak saklayıp sohbeti o noktaya keser. */
+function forkAt(c: Conversation, i: number): Conversation {
+  const tail = c.messages.slice(i);
+  const trivial = tail.every((m) => m.status === "error" || (!m.content && !m.image && !m.attachments?.length));
+  const messages = c.messages.slice(0, i);
+  if (trivial) return { ...c, messages };
+  const key = i > 0 ? c.messages[i - 1].id : "root";
+  const forks = { ...(c.forks ?? {}) };
+  const f = forks[key];
+  if (!f) forks[key] = { variants: [tail, []], current: 1 };
+  else {
+    const variants = f.variants.slice();
+    variants[f.current] = tail;
+    variants.push([]);
+    forks[key] = { variants, current: variants.length - 1 };
+  }
+  return { ...c, messages, forks };
+}
+
 const SPEED = { slow: 1.7, normal: 1, fast: 0.45 } as const;
 
 type Streaming = { convId: string; msgId: string } | null;
@@ -30,6 +75,11 @@ export function useChat(opts: {
   modelId: string;
   isImage: boolean;
   effort: Effort;
+  webSearch: boolean;
+  memories: string[];
+  addMemory: (text: string) => boolean;
+  onUsage: (u: Partial<UsageDay>) => void;
+  onDone?: (id: string, content: string) => void;
 }) {
   const [convs, setConvs] = useState<Conversation[]>(loadConvs);
   const [activeId, setActiveId] = useState<string | null>(() => {
@@ -46,7 +96,20 @@ export function useChat(opts: {
 
   // Kalıcı kayıt (debounce)
   useEffect(() => {
-    const t = setTimeout(() => saveJSON(KEY, convs), 350);
+    const t = setTimeout(() => {
+      if (trySaveJSON(KEY, convs)) return;
+      // Depolama dolduysa: eski mesajlardaki büyük verileri (görsel, belge metni) atıp tekrar dene.
+      const slim = convs.map((c) => ({
+        ...c,
+        messages: c.messages.map((m, i) =>
+          i >= c.messages.length - 2
+            ? m
+            : { ...m, image: undefined, attachments: m.attachments?.map((a) => ({ ...a, dataUrl: undefined, text: undefined })) },
+        ),
+        forks: undefined,
+      }));
+      saveJSON(KEY, slim);
+    }, 350);
     return () => clearTimeout(t);
   }, [convs]);
   useEffect(() => {
@@ -58,7 +121,11 @@ export function useChat(opts: {
       prev.map((c) =>
         c.id !== convId
           ? c
-          : { ...c, messages: c.messages.map((m) => (m.id === msgId ? { ...m, ...patch } : m)) },
+          : {
+              ...c,
+              messages: c.messages.map((m) => (m.id === msgId ? { ...m, ...patch } : m)),
+              ...(patch.status && patch.status !== "streaming" ? { updatedAt: Date.now() } : {}),
+            },
       ),
     );
   }, []);
@@ -87,7 +154,9 @@ export function useChat(opts: {
   /** Gerçek Sentez API'sine istek atar (sohbet: SSE akışı, görsel: images/generations). */
   const runLive = useCallback(
     (convId: string, history: Message[], key: string) => {
-      const { modelId, isImage, settings, effort } = optsRef.current;
+      const { modelId, isImage, settings, effort, webSearch: wantWeb, memories, addMemory, onUsage, onDone } = optsRef.current;
+      const doSearch = wantWeb && !isImage;
+      const query = [...history].reverse().find((m) => m.role === "user")?.content ?? "";
       const msgId = uid();
       const msg: Message = {
         id: msgId,
@@ -96,6 +165,7 @@ export function useChat(opts: {
         model: modelId,
         createdAt: Date.now(),
         status: "streaming",
+        searching: doSearch && !!query.trim() ? true : undefined,
       };
       setConvs((prev) =>
         prev.map((c) => (c.id === convId ? { ...c, messages: [...c.messages, msg], updatedAt: Date.now() } : c)),
@@ -105,13 +175,14 @@ export function useChat(opts: {
       const ctrl = new AbortController();
       let rText = "";
       let cText = "";
+      let inChars = 0;
       let finished = false;
       let flushTimer: ReturnType<typeof setTimeout> | undefined;
 
       const flush = () => {
         flushTimer = undefined;
         if (finished) return;
-        patchMessage(convId, msgId, { content: cText, reasoning: rText || undefined });
+        patchMessage(convId, msgId, { content: stripMemory(cText), reasoning: rText || undefined });
       };
       const schedule = () => {
         if (!flushTimer) flushTimer = setTimeout(flush, 40);
@@ -120,7 +191,18 @@ export function useChat(opts: {
         if (finished) return;
         finished = true;
         clearTimeout(flushTimer);
-        patchMessage(convId, msgId, { content: cText, reasoning: rText || undefined, ...patch });
+        if (settings.memoryEnabled) for (const t of extractMemories(cText)) addMemory(t);
+        const content = stripMemory(cText);
+        patchMessage(convId, msgId, { content, reasoning: rText || undefined, searching: undefined, ...patch });
+        if (patch.status === "done") {
+          onUsage({
+            msgs: 1,
+            tokensIn: estTokens(inChars || query.length),
+            tokensOut: estTokens(cText.length + rText.length),
+            images: isImage ? 1 : 0,
+          });
+          onDone?.(msgId, content);
+        }
         setStreaming((s) => (s && s.msgId === msgId ? null : s));
         if (cancelRef.current === cancel) cancelRef.current = null;
       };
@@ -137,15 +219,36 @@ export function useChat(opts: {
       };
 
       if (isImage) {
-        const prompt = [...history].reverse().find((m) => m.role === "user")?.content ?? "";
-        generateImage({ key, model: modelId, prompt, signal: ctrl.signal })
+        generateImage({ key, model: modelId, prompt: query, signal: ctrl.signal })
           .then((image) => end({ status: "done", image }))
           .catch(fail);
-      } else {
-        streamChat({
+        return;
+      }
+
+      const go = async () => {
+        let sources: Source[] | undefined;
+        if (doSearch && query.trim()) {
+          try {
+            sources = await webSearch(query, settings.searchKey, ctrl.signal);
+          } catch {
+            if (ctrl.signal.aborted) return;
+            sources = [];
+          }
+          if (ctrl.signal.aborted) return;
+          patchMessage(convId, msgId, { searching: undefined, sources: sources.length ? sources : undefined });
+        }
+        const messages = buildChatMessages(history, {
+          systemPrompt: settings.systemPrompt,
+          userName: settings.userName,
+          memoryEnabled: settings.memoryEnabled,
+          memories,
+          sources,
+        });
+        inChars = messageChars(messages);
+        await streamChat({
           key,
           model: modelId,
-          messages: buildChatMessages(history, settings.systemPrompt, settings.userName),
+          messages,
           effort,
           thinks: modelThinks(modelId),
           signal: ctrl.signal,
@@ -157,10 +260,10 @@ export function useChat(opts: {
             cText += t;
             schedule();
           },
-        })
-          .then(() => end({ status: cText || rText ? "done" : "error", ...(cText || rText ? {} : { error: "unknown" }) }))
-          .catch(fail);
-      }
+        });
+        end({ status: cText || rText ? "done" : "error", ...(cText || rText ? {} : { error: "unknown" }) });
+      };
+      go().catch(fail);
     },
     [patchMessage],
   );
@@ -177,6 +280,10 @@ export function useChat(opts: {
       }
       const lastUser = [...history].reverse().find((m) => m.role === "user");
       const prompt = lastUser?.content ?? "";
+      if (settings.memoryEnabled) {
+        const hit = /(?:hat[ıi]rla|akl[ıi]nda tut|unutma|remember)\s*[:,-]?\s*(.{3,})/i.exec(prompt);
+        if (hit) optsRef.current.addMemory(hit[1]);
+      }
       const attachments = lastUser?.attachments ?? [];
       const msgId = uid();
       let reply: ReturnType<typeof buildReply>;
@@ -222,6 +329,15 @@ export function useChat(opts: {
           content: cText,
           ...(status === "done" && reply.image ? { image: reply.image } : {}),
         });
+        if (status === "done") {
+          optsRef.current.onUsage({
+            msgs: 1,
+            tokensIn: estTokens(prompt.length),
+            tokensOut: estTokens(cText.length + rText.length),
+            images: isImage ? 1 : 0,
+          });
+          optsRef.current.onDone?.(msgId, cText);
+        }
         setStreaming((s) => (s && s.msgId === msgId ? null : s));
         if (cancelRef.current === cancel) cancelRef.current = null;
       };
@@ -318,9 +434,7 @@ export function useChat(opts: {
       if (u < 0) return;
       cancelRef.current?.();
       const convId = active.id;
-      setConvs((prev) =>
-        prev.map((c) => (c.id === convId ? { ...c, messages: c.messages.slice(0, u + 1) } : c)),
-      );
+      setConvs((prev) => prev.map((c) => (c.id === convId ? forkAt(c, u + 1) : c)));
       runAssistant(convId, active.messages.slice(0, u + 1));
     },
     [active, runAssistant],
@@ -337,19 +451,20 @@ export function useChat(opts: {
       cancelRef.current?.();
       const convId = active.id;
       const original = active.messages[idx];
+      const edited: Message = { ...original, id: uid(), content, createdAt: Date.now() };
       setConvs((prev) =>
-        prev.map((c) =>
-          c.id === convId
-            ? {
-                ...c,
-                title: idx === 0 ? (makeTitle(content) ?? UNTITLED) : c.title,
-                messages: [...c.messages.slice(0, idx), { ...original, content }],
-                updatedAt: Date.now(),
-              }
-            : c,
-        ),
+        prev.map((c) => {
+          if (c.id !== convId) return c;
+          const f = forkAt(c, idx);
+          return {
+            ...f,
+            title: idx === 0 ? (makeTitle(content) ?? UNTITLED) : c.title,
+            messages: [...f.messages, edited],
+            updatedAt: Date.now(),
+          };
+        }),
       );
-      runAssistant(convId, [...active.messages.slice(0, idx), { ...original, content }]);
+      runAssistant(convId, [...active.messages.slice(0, idx), edited]);
     },
     [active, runAssistant],
   );
@@ -389,6 +504,54 @@ export function useChat(opts: {
 
   const selectConversation = useCallback((id: string) => setActiveId(id), []);
 
+  const patchConv = useCallback((id: string, patch: Partial<Conversation>) => {
+    setConvs((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+  }, []);
+
+  const togglePin = useCallback((id: string) => {
+    setConvs((prev) => prev.map((c) => (c.id === id ? { ...c, pinned: !c.pinned } : c)));
+  }, []);
+
+  const moveToFolder = useCallback((id: string, folderId: string | null) => {
+    setConvs((prev) => prev.map((c) => (c.id === id ? { ...c, folderId } : c)));
+  }, []);
+
+  /** Klasör silinince içindeki sohbetler klasörsüz kalır. */
+  const releaseFolder = useCallback((folderId: string) => {
+    setConvs((prev) => prev.map((c) => (c.folderId === folderId ? { ...c, folderId: null } : c)));
+  }, []);
+
+  /** Cevap dalları arasında geçiş: `key` dalın başladığı yerden önceki mesajın kimliğidir. */
+  const switchBranch = useCallback(
+    (key: string, target: number) => {
+      if (!activeId) return;
+      cancelRef.current?.();
+      setConvs((prev) =>
+        prev.map((c) => {
+          if (c.id !== activeId) return c;
+          const f = c.forks?.[key];
+          if (!f || target < 0 || target >= f.variants.length || target === f.current) return c;
+          const i = key === "root" ? 0 : c.messages.findIndex((m) => m.id === key) + 1;
+          if (key !== "root" && i === 0) return c;
+          const variants = f.variants.slice();
+          variants[f.current] = c.messages.slice(i);
+          return {
+            ...c,
+            messages: [...c.messages.slice(0, i), ...variants[target]],
+            forks: { ...c.forks, [key]: { variants, current: target } },
+            updatedAt: Date.now(),
+          };
+        }),
+      );
+    },
+    [activeId],
+  );
+
+  const importConversation = useCallback((conv: Conversation) => {
+    setConvs((prev) => [conv, ...prev]);
+    setActiveId(conv.id);
+  }, []);
+
   return {
     convs,
     active,
@@ -404,5 +567,12 @@ export function useChat(opts: {
     renameConversation,
     clearAll,
     selectConversation,
+    setConvs,
+    patchConv,
+    togglePin,
+    moveToFolder,
+    releaseFolder,
+    switchBranch,
+    importConversation,
   };
 }

@@ -10,12 +10,18 @@ export function loadJSON<T>(key: string, fallback: T): T {
   }
 }
 
-export function saveJSON(key: string, value: unknown) {
+/** Kaydeder; depolama doluysa false döner. */
+export function trySaveJSON(key: string, value: unknown): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
-    /* depolama dolu olabilir, sessizce geç */
+    return false;
   }
+}
+
+export function saveJSON(key: string, value: unknown): void {
+  trySaveJSON(key, value); // depolama dolu olabilir, sessizce geç
 }
 
 export async function copyText(text: string) {
