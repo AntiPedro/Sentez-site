@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { AlertCircle, Check, ChevronLeft, ChevronRight, Copy, Download, FileText, Globe, Loader2, Pencil, RefreshCw, Square, Volume2, Wrench, X } from "lucide-react";
-import type { Message } from "../types";
+import { AlertCircle, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, FileText, Globe, Loader2, Pencil, RefreshCw, Square, Volume2, Wrench, X } from "lucide-react";
+import type { AgentStep, Message } from "../types";
 import { Markdown } from "./Markdown";
 import { getError } from "../lib/errors";
 import { copyText, downloadFile, formatSize } from "../lib/utils";
@@ -116,6 +116,44 @@ function Reasoning({ text, streaming, defaultOpen }: { text: string; streaming: 
   );
 }
 
+/** Ajan adımı: tıklayınca çalışan komut/argümanlar ve çıktı açılır. */
+function StepHead({ s }: { s: AgentStep }) {
+  const [open, setOpen] = useState(false);
+  const has = !!(s.input || s.output);
+  return (
+    <>
+      <button
+        type="button"
+        disabled={!has}
+        onClick={() => setOpen((o) => !o)}
+        className={cn("flex w-full items-center gap-2 text-left text-[13px] text-muted", has && "hover:text-ink")}
+        aria-expanded={open}
+      >
+        {s.status === "run" ? <Loader2 size={13} className="shrink-0 animate-spin" /> : s.status === "ok" ? <Check size={13} className="shrink-0" /> : <X size={13} className="shrink-0 text-red-500" />}
+        <Wrench size={12} className="shrink-0 opacity-60" />
+        <span className="truncate">{s.label}</span>
+        {has && <ChevronDown size={13} className={cn("shrink-0 transition-transform", open && "rotate-180")} />}
+      </button>
+      {open && has && (
+        <div className="my-1 ml-6 space-y-2 rounded-xl border border-line px-3 py-2 text-[12px]">
+          {s.input && (
+            <div>
+              <div className="mb-0.5 text-[11px] uppercase tracking-wide text-muted">Çalıştırılan</div>
+              <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono">{s.input}</pre>
+            </div>
+          )}
+          {s.output && (
+            <div>
+              <div className="mb-0.5 text-[11px] uppercase tracking-wide text-muted">Çıktı</div>
+              <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono">{s.output}</pre>
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
 export function MessageItem({ message: m, busy, reasoningOpen, onEdit, onRegenerate, branch, voiceLang = "tr-TR" }: Props) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(m.content);
@@ -220,11 +258,7 @@ export function MessageItem({ message: m, busy, reasoningOpen, onEdit, onRegener
         <div className="mb-2 space-y-1">
           {m.steps.map((s, i) => (
             <div key={i}>
-              <div className="flex items-center gap-2 text-[13px] text-muted">
-                {s.status === "run" ? <Loader2 size={13} className="shrink-0 animate-spin" /> : s.status === "ok" ? <Check size={13} className="shrink-0" /> : <X size={13} className="shrink-0 text-red-500" />}
-                <Wrench size={12} className="shrink-0 opacity-60" />
-                <span className="truncate">{s.label}</span>
-              </div>
+              <StepHead s={s} />
               {s.plan && s.plan.length > 0 && (
                 <div className="my-1 ml-6 space-y-0.5 rounded-xl border border-line px-3 py-2 text-[13px]">
                   <div className="mb-1 h-1 overflow-hidden rounded-full bg-surface">
