@@ -45,3 +45,29 @@ Tüm kod çalıştırma tek bir yerden yapılır: [Wasmer](https://github.com/wa
 Paketler ilk çalıştırmada Wasmer registry'sinden indirilir ve tarayıcıda önbelleğe alınır. Çok dosyalı projelerde tüm dosyalar `/workspace` altına yazılır, seçilen dosya giriş noktası olur; dosyalar ZIP olarak da indirilebilir. Sandbox'ta ağ kapalıdır (`npm install` / `pip install` yok).
 
 **Hosting notu:** Wasmer SDK `SharedArrayBuffer` kullanır, bu yüzden yalnızca `/runner*` sayfasında `COOP: same-origin` ve `COEP: require-corp` başlıkları gerekir; `netlify.toml`, `vercel.json` ve Vite dev sunucusunda ayarlı, ana uygulama etkilenmez.
+
+## Ajan (araçlar)
+
+Araçlar ayrı bir "ajan modu" değildir: görsel dışındaki her sohbette model kendi araçlarına sahiptir ve yalnızca gerektiğinde çağırır. Sunucu yoktur; her şey tarayıcıda çalışır, tek sunucu tarafı parça Netlify function proxy'sidir (`/api/proxy`, SSRF korumalı). Ayrıntılı plan: [`docs/AJAN_PLAN.md`](docs/AJAN_PLAN.md).
+
+| Araç | Ne yapar |
+| --- | --- |
+| `web_search`, `fetch_url` | Web araması; sayfa/API çekme (doğrudan olmazsa `/api/proxy`). GET dışı istekler onay ister. |
+| `bash` | Ajan terminalindeki kalıcı Wasmer sandbox'ında (`bash` + `python`) komut çalıştırır; çıktı ~20k karaktere kırpılır, zaman aşımında süreç öldürülür. |
+| `files` | Sandbox `/workspace` dosyaları: çok dosyalı `write`, `read`, `ls`, `delete`; `import_attachment` / `import_zip` ile ek ve zip aktarımı; `export_zip` ile indirme. |
+| `plan` | Uzun işlerde adım listesi; mesajda ilerleme çubuğu görünür. |
+| `github` | `tree/list/read/search_code/branches`, `write/delete/create_branch/create_pr` ve **`commit`**: tek atomik commit (git data API: blob → tree → commit → ref). Yazma işlemleri onay ister. |
+| `zip`, `run_js`, `run_python` | Sandbox'sız zip düzenleme, izole iframe'de JS, Pyodide ile Python. |
+
+### Ajan terminali
+
+Wasmer `SharedArrayBuffer` istediği için sayfanın çapraz-köken yalıtımlı olması gerekir; ana uygulamayı yalıtmak üçüncü taraf iframe'leri ve Safari'yi bozar. Bu yüzden:
+
+1. **Ayarlar → Ajan → "Ajan terminalini aç"** yalıtımlı `/runner-agent.html` sekmesini açar. Sekme açık kalır ve tek, kalıcı bir sandbox tutar; ajanın komutları xterm'de canlı görünür.
+2. Ana uygulama bu sekmeyle `BroadcastChannel("sentez-agent")` üzerinden konuşur (aynı origin). Protokol: `{id, op, ...}` → `{id, ok, ...}`; `op`: `ping`, `exec`, `write`, `read`, `ls`, `delete`, `import`, `export`.
+3. Sekme kapalıysa `bash`/`files` araçları "Ajan terminali kapalı" hatası döner.
+4. **Ağ varsayılan kapalıdır.** `npm install`, `pip`, `git clone` için bir [Wisp](https://github.com/MercuryWorkshop/wisp-protocol) sunucusu gerekir; adresini Ayarlar'dan gir (`localStorage["sentez:wisp"]`) ve terminali yeniden başlat. Wisp açıkken `curl`/`wget`/`git push` gibi komutlar onay ister.
+
+Güvenlik: GitHub token'ı yalnızca Ayarlar'dan gelir, bu tarayıcıda saklanır ve yalnızca `api.github.com`'a gider; repoya/loglara yazılmaz. Araç sonuçlarındaki (web, dosya, repo) talimatlar kullanıcıdan gelmez, model bunları yalnızca veri olarak ele alır. `.env`, özel anahtar vb. dosyalar `github commit` ile gönderilmez.
+
+Bilinen sınırlar: Wasmer paket/komut adları (ör. `wasmer/bash` içinde `find`, `python`'un PATH'te olması) tarayıcıda test edilmedi; ilk çalıştırmada hata çıkarsa hata metnine göre düzeltilir. PDF/resim ayrıştırma ağırdır: eklerin metni çıkarılamadıysa ajan bunu söyler. Ham ek verisi 6 MB'a kadar saklanır. Gerçek `git push` yoktur; GitHub API commit'i aynı işi görür.
