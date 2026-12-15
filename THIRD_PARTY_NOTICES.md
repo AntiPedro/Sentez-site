@@ -17,4 +17,4 @@ Zip okuma/yazma (`jszip`) için kullanılır. Lisans: MIT veya GPL-3.0 (MIT seç
 Ajanın `run_python` aracı, Pyodide'i çalışma anında jsDelivr CDN'inden tarayıcıya yükler (projeye gömülmez). Lisans: MPL-2.0.
 
 ## Wisp (isteğe bağlı)
-Sandbox ağı için kullanıcının kendi belirttiği bir Wisp sunucusu kullanılabilir ([wisp-protocol](https://github.com/MercuryWorkshop/wisp-protocol), AGPL/MIT çeşitli uygulamalar). Varsayılan olarak kapalıdır; hiçbir Wisp sunucusu projeyle birlikte gelmez.
+Sandbox ağı için kullanıcının kendi belirttiği bir Wisp sunucusu kullanılabilir ([wisp-protocol](https://github.com/MercuryWorkshop/wisp-protocol) açık protokolü; sunucu uygulamalarının lisansı seçtiğin uygulamaya bağlıdır). Varsayılan olarak kapalıdır; hiçbir Wisp sunucusu projeyle birlikte gelmez.
