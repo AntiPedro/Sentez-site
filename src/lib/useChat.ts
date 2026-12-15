@@ -246,6 +246,13 @@ export function useChat(opts: {
           const atts = history.flatMap((m) => m.attachments ?? []);
           const files: { name: string; url: string }[] = [];
           let endReason = "";
+          const applyEnd = (reason: string) => {
+            endReason = reason;
+            const e = { reason, at: Date.now() };
+            lockConv(convId, e);
+            setConvs((prev) => prev.map((c) => (c.id === convId ? { ...c, ended: e } : c)));
+            patchMessage(convId, msgId, { endsChat: { reason } });
+          };
           const text = await runAgent({
             key,
             model: modelId,
@@ -265,19 +272,19 @@ export function useChat(opts: {
               schedule();
             },
             onSteps: (steps) => patchMessage(convId, msgId, { steps }),
-            onEnd: (reason) => {
-              endReason = reason;
-              const e = { reason, at: Date.now() };
-              lockConv(convId, e);
-              setConvs((prev) => prev.map((c) => (c.id === convId ? { ...c, ended: e } : c)));
-              patchMessage(convId, msgId, { endsChat: { reason } });
-            },
+            onEnd: (reason) => applyEnd(reason),
             onFile: (f) => {
               files.push(f);
               patchMessage(convId, msgId, { files: files.slice() });
             },
           });
           cText = text;
+          // Model aracı çağırmasa bile: ısrarlı küfürde (3+) ya da "sonlandırıyorum" deyip 2+ küfür varsa kilidi koddan uygula.
+          if (!endReason && !ctrl.signal.aborted) {
+            const strikes = abuseStrikes(history);
+            const claimsEnd = /sonland[ıi]r[ıi]yorum|sohbeti (bitir|kapat)|konuşmayı (bitir|kapat)/i.test(cText);
+            if (strikes >= 3 || (strikes >= 2 && claimsEnd)) applyEnd("Tekrarlanan küfür ve hakaret");
+          }
           const ok = !!(cText || rText || endReason);
           end({ status: ok ? "done" : "error", ...(ok ? {} : { error: "unknown" }), ...(endReason ? { endsChat: { reason: endReason } } : {}) });
           return;
