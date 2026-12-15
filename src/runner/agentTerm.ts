@@ -3,7 +3,7 @@
  * Ana uygulama bu sekmeyle BroadcastChannel("sentez-agent") üzerinden konuşur (aynı origin, sunucu yok).
  * İstek: {id, op, ...}  →  yanıt: {id, ok, ...}
  */
-import { Wasmer, type Package, type PackageLoadProgress, type Sandbox } from "@wasmer/sdk/browser";
+import { Wasmer, type CommandRef, type Package, type PackageLoadProgress, type Sandbox } from "@wasmer/sdk/browser";
 import JSZip from "jszip";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -38,6 +38,7 @@ let sandbox: Sandbox | null = null;
 let phase: "loading" | "ready" | "error" = "loading";
 let phaseMsg = "Hazırlanıyor…";
 let pythonOk = false;
+let bashCmd: CommandRef | null = null; // python paketi de "bash" sağladığı için paket-nitelikli seçilir
 let wispUrl = "";
 let booting: Promise<void> = Promise.resolve();
 
@@ -56,7 +57,9 @@ async function boot() {
     await wasmer.ready();
 
     const pkgs: Package[] = [];
-    pkgs.push(await wasmer.packages.load("wasmer/bash", { onProgress: progress("bash") }));
+    const bashPkg = await wasmer.packages.load("wasmer/bash", { onProgress: progress("bash") });
+    bashCmd = bashPkg.command("bash");
+    pkgs.push(bashPkg);
     try {
       pkgs.push(await wasmer.packages.load("python/python@=3.13.20", { onProgress: progress("python") }));
       pythonOk = true;
@@ -153,7 +156,7 @@ async function exec(command: string, timeoutSec: number) {
       size += s.length;
     }
   };
-  const proc = await sb.command("bash", ["-c", command], { cwd: ROOT }).spawn({ stdin: "closed" });
+  const proc = await sb.command(bashCmd ?? "bash", ["-c", command], { cwd: ROOT }).spawn({ stdin: "closed" });
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;
