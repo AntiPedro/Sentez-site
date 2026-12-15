@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Attachment, Conversation, Effort, Message, Settings, Source, UsageDay } from "../types";
+import { abuseStrikes } from "./abuse";
 import { loadJSON, saveJSON, trySaveJSON, uid } from "./utils";
 import { buildReply } from "./mock";
 import type { ErrorCode } from "./errors";
@@ -249,6 +250,7 @@ export function useChat(opts: {
             key,
             model: modelId,
             messages,
+            abuseStrikes: abuseStrikes(history),
             effort,
             thinks: modelThinks(modelId),
             signal: ctrl.signal,

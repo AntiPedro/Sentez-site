@@ -1,0 +1,16 @@
+/** Kullanıcı mesajlarında ağır küfür/hakaret tespiti (kaba, yanlış pozitifi düşük tutan bir liste). */
+const L = "(?<![\\p{L}\\p{N}])";
+const R = "(?![\\p{L}\\p{N}])";
+const STEMS = [
+  "amk", "aq", "mk", "amq", "orospu\\p{L}*", "oç", "o\\.?ç\\.?", "piç\\p{L}*", "yarrak\\p{L}*", "yarak\\p{L}*",
+  "am[ıi]n[aıe]\\p{L}*", "amc[ıi]k\\p{L}*", "s[ii̇ı]kt[ii̇ı]r\\p{L}*", "sikeyim", "sikerim", "siktir\\p{L}*", "sikik\\p{L}*",
+  "sikt[ii̇ı]m\\p{L}*", "ibne\\p{L}*", "pu[sş]t\\p{L}*", "gavat\\p{L}*", "pezevenk\\p{L}*", "göt\\p{L}*", "got\\s?veren\\p{L}*",
+  "fuck\\p{L}*", "motherfucker", "bitch\\p{L}*", "asshole\\p{L}*", "dalyarak\\p{L}*", "kahpe\\p{L}*", "serefsiz\\p{L}*", "şerefsiz\\p{L}*",
+];
+const RE = new RegExp(`${L}(?:${STEMS.join("|")})${R}`, "iu");
+
+export const isAbusive = (text: string): boolean => RE.test(text.toLocaleLowerCase("tr"));
+
+/** Geçmişteki küfürlü kullanıcı mesajı sayısı. */
+export const abuseStrikes = (history: { role: string; content: unknown }[]): number =>
+  history.filter((m) => m.role === "user" && typeof m.content === "string" && isAbusive(m.content)).length;

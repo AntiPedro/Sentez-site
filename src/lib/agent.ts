@@ -630,13 +630,23 @@ export async function runAgent(o: {
   onSteps: (steps: AgentStep[]) => void;
   onFile: (f: AgentFile) => void;
   onEnd?: (reason: string) => void;
+  /** Bu sohbette küfür/hakaret içeren kullanıcı mesajı sayısı */
+  abuseStrikes?: number;
 }): Promise<string> {
   const msgs = o.messages.slice();
   const attList = o.attachments.length
     ? "\n\nKullanıcının bu sohbetteki ekleri (files import_attachment ile sandbox'a aktarılır):\n" +
       o.attachments.map((x) => `- ${x.name} (${x.mime || "bilinmeyen"}, ${x.size} B; ${x.dataUrl ? "ham veri var" : "ham veri yok"}; ${x.text ? "metni çıkarıldı" : "metni yok"})`).join("\n")
     : "";
-  const prompt = AGENT_PROMPT + attList;
+  let prompt = AGENT_PROMPT + attList;
+  const strikes = o.abuseStrikes ?? 0;
+  if (strikes >= 1) {
+    prompt += strikes === 1
+      ? "\n\nSİSTEM NOTU: Kullanıcı bu sohbette küfür/hakaret etti (1. kez). Sakin ve net bir uyarı yaz: bu şekilde devam ederse sohbeti sonlandıracaksın. Henüz end_conversation ÇAĞIRMA."
+      : strikes === 2
+        ? "\n\nSİSTEM NOTU: Kullanıcı küfür/hakareti tekrarladı (2. kez). Son kez kısa ve net uyar; devam ederse sohbeti sonlandıracağını söyle. Henüz end_conversation ÇAĞIRMA."
+        : "\n\nSİSTEM NOTU: Kullanıcı uyarılara rağmen küfür/hakareti sürdürdü (" + strikes + ". kez). Kendine zarar verme/kriz belirtisi yoksa ve bu mesajda özür ya da ton düzeltme yoksa end_conversation aracını ŞİMDİ çağır, sonra 1 cümlelik kısa bir veda yaz.";
+  }
   if (msgs[0]?.role === "system" && typeof msgs[0].content === "string") msgs[0] = { ...msgs[0], content: msgs[0].content + "\n\n" + prompt };
   else msgs.unshift({ role: "system", content: prompt });
 
