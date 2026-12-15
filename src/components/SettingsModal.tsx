@@ -31,6 +31,7 @@ import type { ApiModel } from "../types";
 import { Modal } from "./Modal";
 import { UsageTab, type Ext } from "./SettingsExtra";
 import { Row, Section, Segmented, StatusPill, Switch, btnCls, inputCls } from "./SettingsUi";
+import { AgentTerminalSettings } from "./AgentTerminalSettings";
 import { cn } from "../utils/cn";
 
 export type SettingsTab = "general" | "appearance" | "instructions" | "usage" | "api" | "data" | "about";
@@ -432,7 +433,8 @@ function ApiTab({
         </div>
       </Section>
 
-      <Section title="Ajan modu (GitHub)" desc="Sunucusuz: her şey tarayıcında çalışır. Token yalnızca bu tarayıcıda saklanır ve sadece api.github.com'a gönderilir. Sadece gerekli repoya yetkili (fine-grained) bir token kullan; yazma işlemleri için ajan her seferinde onay ister.">
+      <Section title="Ajan (araçlar)" desc="Araçlar ayrı bir mod değil, her sohbette modelin elinde. Sunucusuz: her şey tarayıcında çalışır. GitHub token'ı yalnızca bu tarayıcıda saklanır ve sadece api.github.com'a gönderilir. Sadece gerekli repoya yetkili (fine-grained) bir token kullan; yazma işlemleri için ajan her seferinde onay ister.">
+        <AgentTerminalSettings />
         <div className="space-y-3 py-4">
           <input
             type="password"

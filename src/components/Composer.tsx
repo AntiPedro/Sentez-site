@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, ArrowUp, Bot, FileText, Globe, ImagePlus, Loader2, Mic, Paperclip, Plus, Sparkles, Square, X, Image as ImageIcon } from "lucide-react";
+import { AlertCircle, ArrowUp, FileText, Globe, ImagePlus, Loader2, Mic, Paperclip, Plus, Sparkles, Square, X, Image as ImageIcon } from "lucide-react";
 import type { ApiModel, Attachment, Effort } from "../types";
 import { formatSize, uid } from "../lib/utils";
 import { extractText, isDocument } from "../lib/documents";
@@ -24,35 +24,31 @@ type Props = {
   enterToSend?: boolean;
   webSearch: boolean;
   onWebSearch: (on: boolean) => void;
-  agent: boolean;
-  onAgent: (on: boolean) => void;
   voiceLang: string;
 };
 
 const MAX_FILES = 5;
 const MAX_SIZE = 10 * 1024 * 1024;
 
+const MAX_BINARY = 6 * 1024 * 1024; // ajanın sandbox'a aktarabilmesi için saklanan ham veri sınırı
+
 function readFile(file: File): Promise<Attachment> {
-  return new Promise((resolve) => {
-    const base: Attachment = { id: uid(), name: file.name, mime: file.type, size: file.size };
-    if (file.type.startsWith("image/") && file.size < 1_500_000) {
+  const base: Attachment = { id: uid(), name: file.name, mime: file.type, size: file.size };
+  const withData = (): Promise<Attachment> =>
+    new Promise((resolve) => {
+      if (file.size > MAX_BINARY) return resolve(base);
       const fr = new FileReader();
       fr.onload = () => resolve({ ...base, dataUrl: String(fr.result) });
       fr.onerror = () => resolve(base);
       fr.readAsDataURL(file);
-    } else if (/\.zip$/i.test(file.name) && file.size < 8 * 1024 * 1024) {
-      // Ajan zip'i açıp içine bakabilsin diye içeriği sakla
-      const fr = new FileReader();
-      fr.onload = () => resolve({ ...base, dataUrl: String(fr.result) });
-      fr.onerror = () => resolve(base);
-      fr.readAsDataURL(file);
-    } else if (isDocument(file)) {
-      // Belgeden soru sorma: metni çıkar
-      extractText(file).then((t) => resolve(t ? { ...base, ...t } : base));
-    } else {
-      resolve(base);
-    }
-  });
+    });
+  if (file.type.startsWith("image/") && file.size < 1_500_000) return withData();
+  if (isDocument(file)) {
+    // Belgeden soru sorma: metni çıkar; çıkarılamazsa ham veri ajan için saklanır
+    return extractText(file).then((t) => (t ? { ...base, ...t } : withData()));
+  }
+  // Zip ve diğer ikili dosyalar: ajan sandbox'a aktarıp işleyebilsin diye ham veri saklanır
+  return withData();
 }
 
 function MenuItem({
@@ -99,8 +95,6 @@ export function Composer({
   enterToSend = true,
   webSearch,
   onWebSearch,
-  agent,
-  onAgent,
   voiceLang,
 }: Props) {
   const [text, setText] = useState("");
@@ -345,18 +339,6 @@ export function Composer({
                 }}
               />
             )}
-            {!isImage && (
-              <MenuItem
-                icon={<Bot size={16} />}
-                label="Ajan modu"
-                active={agent}
-                onClick={() => {
-                  setMenuOpen(false);
-                  onAgent(!agent);
-                  taRef.current?.focus();
-                }}
-              />
-            )}
             {canGenerateImage && (
               <MenuItem
                 icon={<Sparkles size={16} />}
@@ -379,18 +361,6 @@ export function Composer({
             >
               <Globe size={15} />
               <span className="max-sm:hidden">Web</span>
-              <X size={13} className="opacity-70" />
-            </button>
-          )}
-
-          {agent && !isImage && (
-            <button
-              onClick={() => onAgent(false)}
-              title="Ajan modunu kapat"
-              className="animate-pop inline-flex h-9 items-center gap-1.5 rounded-full bg-ink pl-3 pr-2.5 text-[13px] font-medium text-ink-fg transition-opacity hover:opacity-85"
-            >
-              <Bot size={15} />
-              <span className="max-sm:hidden">Ajan</span>
               <X size={13} className="opacity-70" />
             </button>
           )}

@@ -219,10 +219,25 @@ export function MessageItem({ message: m, busy, reasoningOpen, onEdit, onRegener
       {m.steps && m.steps.length > 0 && (
         <div className="mb-2 space-y-1">
           {m.steps.map((s, i) => (
-            <div key={i} className="flex items-center gap-2 text-[13px] text-muted">
-              {s.status === "run" ? <Loader2 size={13} className="shrink-0 animate-spin" /> : s.status === "ok" ? <Check size={13} className="shrink-0" /> : <X size={13} className="shrink-0 text-red-500" />}
-              <Wrench size={12} className="shrink-0 opacity-60" />
-              <span className="truncate">{s.label}</span>
+            <div key={i}>
+              <div className="flex items-center gap-2 text-[13px] text-muted">
+                {s.status === "run" ? <Loader2 size={13} className="shrink-0 animate-spin" /> : s.status === "ok" ? <Check size={13} className="shrink-0" /> : <X size={13} className="shrink-0 text-red-500" />}
+                <Wrench size={12} className="shrink-0 opacity-60" />
+                <span className="truncate">{s.label}</span>
+              </div>
+              {s.plan && s.plan.length > 0 && (
+                <div className="my-1 ml-6 space-y-0.5 rounded-xl border border-line px-3 py-2 text-[13px]">
+                  <div className="mb-1 h-1 overflow-hidden rounded-full bg-surface">
+                    <div className="h-full rounded-full bg-ink transition-all" style={{ width: `${(s.plan.filter((p) => p.done).length / s.plan.length) * 100}%` }} />
+                  </div>
+                  {s.plan.map((p, j) => (
+                    <div key={j} className={cn("flex items-start gap-2", p.done ? "text-muted line-through" : "")}>
+                      <span className="mt-[3px] inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border border-line">{p.done && <Check size={10} />}</span>
+                      <span>{p.text}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           ))}
         </div>

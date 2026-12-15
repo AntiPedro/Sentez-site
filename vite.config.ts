@@ -7,7 +7,7 @@ import { defineConfig, type Plugin } from "vite";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-/** Wasmer SDK (SharedArrayBuffer) yalnızca runner.html'de çapraz-köken yalıtım ister; ana uygulamayı etkilemesin. */
+/** Wasmer SDK (SharedArrayBuffer) yalnızca runner*.html'de çapraz-köken yalıtım ister; ana uygulamayı etkilemesin. */
 const isolateRunner = (): Plugin => {
   const mw = (req: { url?: string }, res: { setHeader: (k: string, v: string) => void }, next: () => void) => {
     if (req.url?.startsWith("/runner")) {
@@ -25,7 +25,7 @@ export default defineConfig({
   optimizeDeps: { exclude: ["@wasmer/sdk"] },
   worker: { format: "es" },
   build: {
-    rollupOptions: { input: { main: path.resolve(__dirname, "index.html"), runner: path.resolve(__dirname, "runner.html") } },
+    rollupOptions: { input: { main: path.resolve(__dirname, "index.html"), runner: path.resolve(__dirname, "runner.html"), runnerAgent: path.resolve(__dirname, "runner-agent.html") } },
   },
   resolve: {
     alias: {

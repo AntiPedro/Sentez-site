@@ -65,7 +65,6 @@ export function useChat(opts: {
   isImage: boolean;
   effort: Effort;
   webSearch: boolean;
-  agent: boolean;
   onUsage: (u: Partial<UsageDay>) => void;
   onDone?: (id: string, content: string) => void;
 }) {
@@ -144,9 +143,10 @@ export function useChat(opts: {
   /** Gerçek Sentez API'sine istek atar (sohbet: SSE akışı, görsel: images/generations). */
   const runLive = useCallback(
     (convId: string, history: Message[], key: string) => {
-      const { modelId, isImage, settings, effort, webSearch: wantWeb, agent: wantAgent, onUsage, onDone } = optsRef.current;
-      const doAgent = wantAgent && !isImage;
-      const doSearch = wantWeb && !isImage && !doAgent;
+      const { modelId, isImage, settings, effort, webSearch: wantWeb, onUsage, onDone } = optsRef.current;
+      // Araçlar (web, dosya, sandbox, GitHub…) ayrı bir mod değil: görsel dışındaki her sohbette model için hazırdır.
+      const doAgent = !isImage;
+      const doSearch = wantWeb && !isImage;
       const query = [...history].reverse().find((m) => m.role === "user")?.content ?? "";
       const msgId = uid();
       const msg: Message = {
