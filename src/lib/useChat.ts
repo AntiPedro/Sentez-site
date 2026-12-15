@@ -236,6 +236,7 @@ export function useChat(opts: {
         if (doAgent) {
           const atts = history.flatMap((m) => m.attachments ?? []);
           const files: { name: string; url: string }[] = [];
+          let endReason = "";
           const text = await runAgent({
             key,
             model: modelId,
@@ -254,13 +255,18 @@ export function useChat(opts: {
               schedule();
             },
             onSteps: (steps) => patchMessage(convId, msgId, { steps }),
+            onEnd: (reason) => {
+              endReason = reason;
+              patchMessage(convId, msgId, { endsChat: { reason } });
+            },
             onFile: (f) => {
               files.push(f);
               patchMessage(convId, msgId, { files: files.slice() });
             },
           });
           cText = text;
-          end({ status: cText || rText ? "done" : "error", ...(cText || rText ? {} : { error: "unknown" }) });
+          const ok = !!(cText || rText || endReason);
+          end({ status: ok ? "done" : "error", ...(ok ? {} : { error: "unknown" }), ...(endReason ? { endsChat: { reason: endReason } } : {}) });
           return;
         }
         await streamChat({

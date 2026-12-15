@@ -248,7 +248,10 @@ export default function App() {
     setShowJump(!near);
   };
 
+  /** Yapay zeka sohbeti sonlandırdıysa yeni mesaj yazılamaz (önceki mesajı düzenleyince kalkar). */
+  const ended = !streaming && !!(lastMsg?.role === "assistant" && lastMsg.endsChat);
   const handleSend = (text: string, atts: Parameters<typeof chat.send>[1]) => {
+    if (ended) return;
     stickRef.current = true;
     chat.send(text, atts);
   };
@@ -451,7 +454,24 @@ export default function App() {
               >
                 <ArrowDown size={16} />
               </button>
-              <div className="mx-auto w-full max-w-3xl">{composer}</div>
+              <div className="mx-auto w-full max-w-3xl">
+                {ended ? (
+                  <div className="animate-fade-up rounded-3xl border border-line bg-surface px-5 py-4 text-center">
+                    <p className="text-sm font-medium">Bu sohbet sonlandırıldı</p>
+                    <p className="mx-auto mt-1 max-w-md text-[13px] leading-5 text-muted">
+                      Bu sohbete yeni mesaj yazamazsın. Yeni bir sohbet başlatabilir ya da önceki bir mesajını düzenleyip oradan devam edebilirsin.
+                    </p>
+                    <button
+                      onClick={() => chat.newChat()}
+                      className="mt-3 inline-flex items-center justify-center rounded-xl bg-ink px-4 py-2 text-sm text-ink-fg transition-opacity hover:opacity-90"
+                    >
+                      Yeni sohbet
+                    </button>
+                  </div>
+                ) : (
+                  composer
+                )}
+              </div>
               <p className="mt-2 text-center text-[11px] text-muted">
                 {live ? (
                   "Sentez hata yapabilir. Önemli bilgileri kontrol et."

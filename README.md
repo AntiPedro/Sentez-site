@@ -57,6 +57,7 @@ Araçlar ayrı bir "ajan modu" değildir: görsel dışındaki her sohbette mode
 | `files` | Sandbox `/workspace` dosyaları: çok dosyalı `write`, `read`, `ls`, `delete`; `import_attachment` / `import_zip` ile ek ve zip aktarımı; `export_zip` ile indirme. |
 | `plan` | Uzun işlerde adım listesi; mesajda ilerleme çubuğu görünür. |
 | `github` | `tree/list/read/search_code/branches`, `write/delete/create_branch/create_pr` ve **`commit`**: tek atomik commit (git data API: blob → tree → commit → ref). Yazma işlemleri onay ister. |
+| `end_conversation` | Yapay zeka sohbeti kalıcı olarak sonlandırır: ısrarlı küfür/taciz (önce uyarır), kullanıcının isteği ya da rol yapmada "sana bir daha yazmayacağım" gibi bir son. Giriş kutusu kilitlenir; önceki bir mesaj düzenlenirse ya da yeni sohbet açılırsa devam edilir. Kriz/kendine zarar belirtisinde asla kullanılmaz. |
 | `zip`, `run_js`, `run_python` | Sandbox'sız zip düzenleme, izole iframe'de JS, Pyodide ile Python. |
 
 ### Ajan terminali

@@ -340,6 +340,14 @@ export function MessageItem({ message: m, busy, reasoningOpen, onEdit, onRegener
         </div>
       )}
 
+      {m.endsChat && (
+        <div className="mt-5 flex items-center gap-3 text-[12px] text-muted" title={m.endsChat.reason}>
+          <span className="h-px flex-1 bg-line" />
+          <span>Bu sohbet sonlandırıldı</span>
+          <span className="h-px flex-1 bg-line" />
+        </div>
+      )}
+
       {m.image && (
         <div className="mt-3 inline-block overflow-hidden rounded-3xl border border-line">
           <img src={m.image} alt="Oluşturulan görsel" className="block h-auto w-full max-w-[420px]" />

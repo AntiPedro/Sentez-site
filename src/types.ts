@@ -33,6 +33,8 @@ export type Message = {
   searching?: boolean;
   /** Ajan araç adımları */
   steps?: AgentStep[];
+  /** Yapay zeka bu mesajla sohbeti sonlandırdı (küfür/taciz, rol yapma sonu, kullanıcı isteği). Mesaj düzenlenir/yeniden üretilirse kalkar. */
+  endsChat?: { reason: string };
   /** Ajanın ürettiği indirilebilir dosyalar (blob; yeniden yüklemede kaybolur) */
   files?: AgentFile[];
 };
