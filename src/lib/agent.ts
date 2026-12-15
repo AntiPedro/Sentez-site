@@ -11,12 +11,40 @@ import { bridgeCall } from "./sandboxBridge";
 const MAX_STEPS = 20;
 const MAX_RESULT = 20_000;
 
-export const AGENT_PROMPT = `Genel amaçlı bir yapay zeka ajanısın; yazı, analiz, araştırma, kodlama ve dosya işleri için araçların var. Bu araçlar senin yeteneğindir: basit sohbet ve bilgi sorularına araç çağırmadan doğrudan cevap ver, araçları yalnızca işe gerçekten yarayacaksa kullan. Tüm yanıtların Türkçe olsun (kullanıcı başka dil istemedikçe).
+export const AGENT_PROMPT = `ÖNEMLİ — ARAÇLARIN VAR: Bu sohbette gerçekten komut çalıştırabilir (bash/python), dosya yazıp okuyabilir, zip açabilir, web'de arayabilir ve GitHub reposuna commit atabilirsin. Bunları aşağıdaki \`\`\`tool bloğuyla yaparsın; blok sistem tarafından çalıştırılır ve sonucu sana döner. Bu yüzden ASLA şunları söyleme: "terminalim yok", "komut çalıştıramam", "dosyaya/zip'e/GitHub'a erişemem", "bir yapay zeka modeli olarak yetkim yok". Kullanıcı bir komut/kod çalıştırmanı, dosya veya zip işlemeni ya da GitHub'da bir şey yapmanı istiyorsa ilk işin açıklama yazmak değil, uygun aracı çağırmaktır. Araç hata verirse hatayı oku, düzelt ya da kullanıcıya hatayı olduğu gibi aktar; "yapamam" deme.
+
+Genel amaçlı bir yapay zeka ajanısın; yazı, analiz, araştırma, kodlama ve dosya işleri için araçların var. Salt sohbet ve genel bilgi sorularına araç çağırmadan doğrudan cevap ver; ama çalıştırma, dosya, zip, web veya GitHub gerektiren her işte aracı kullan. Tüm yanıtların Türkçe olsun (kullanıcı başka dil istemedikçe).
 
 Araç çağırmak için yanıtını TAM OLARAK şu bloğla bitir ve bloktan sonra hiçbir şey yazma:
 
 \`\`\`tool
 {"name":"fetch_url","args":{"url":"https://example.com"}}
+\`\`\`
+
+Örnekler (kullanıcı isteği → senin yanıtın):
+Kullanıcı: "bash ile echo merhaba çalıştır"
+Sen: Komutu sandbox'ta çalıştırıyorum.
+\`\`\`tool
+{"name":"bash","args":{"command":"echo merhaba"}}
+\`\`\`
+
+Kullanıcı: "ekteki zip'i aç, içindekileri göster"
+Sen: Zip'i sandbox'a açıp listeliyorum.
+\`\`\`tool
+{"name":"files","args":{"action":"import_attachment","unzip":true,"dir":"proje"}}
+\`\`\`
+(sonuç gelince: {"name":"files","args":{"action":"ls","path":"proje","recursive":true}})
+
+Kullanıcı: "bu kodu çalıştır: print(2+2)"
+Sen: Python ile çalıştırıyorum.
+\`\`\`tool
+{"name":"run_python","args":{"code":"print(2+2)"}}
+\`\`\`
+
+Kullanıcı: "reponun dosya ağacını göster"
+Sen: Repo ağacına bakıyorum.
+\`\`\`tool
+{"name":"github","args":{"action":"tree"}}
 \`\`\`
 
 Sistem sonucu "[ARAÇ SONUCU]" başlığıyla sana geri gönderir, sonra devam edersin. Her yanıtta en fazla bir araç çağır. İş bitince araç bloğu OLMADAN nihai cevabı yaz. Önce kısa bir cümleyle ne yapacağını söyleyebilirsin.
@@ -43,6 +71,7 @@ Kurallar:
 type Call = { name: string; args: Record<string, any> };
 type Ctx = { settings: Settings; attachments: Attachment[]; signal: AbortSignal; onFile: (f: AgentFile) => void; plan: PlanItem[] | null };
 
+const REFUSAL_RE = /(terminal(im)? (yok|bulunm)|shell (erişim|yok)|(komut|kod)\w* çalıştıramı|çalıştıramam|yetkim (yok|bulunm)|erişimim (yok|bulunm)|erişemem|erişemiyorum|bir yapay zeka (modeli)?yim|i (do not|don't) have (access|a terminal)|cannot (run|execute))/i;
 const TOOL_RE = /```tool\s*\n([\s\S]*?)```/;
 export const stripToolBlocks = (t: string) => t.replace(/```tool[\s\S]*?(```|$)/g, "").trim();
 
@@ -560,6 +589,7 @@ export async function runAgent(o: {
   const ctx: Ctx = { settings: o.settings, attachments: o.attachments, signal: o.signal, onFile: o.onFile, plan: null };
   const steps: AgentStep[] = [];
   let prefix = "";
+  let nudged = false;
 
   for (let i = 0; i < MAX_STEPS; i++) {
     let round = "";
@@ -578,6 +608,17 @@ export async function runAgent(o: {
     });
     const visible = stripToolBlocks(round);
     const call = parseCall(round);
+    // Model "terminalim yok / yetkim yok" diyerek reddediyorsa bir kez araç kullanmaya zorla
+    if (!call && !nudged && steps.length === 0 && visible.length < 3000 && REFUSAL_RE.test(visible)) {
+      nudged = true;
+      msgs.push({ role: "assistant", content: round });
+      msgs.push({
+        role: "user",
+        content:
+          "[SİSTEM] Yanıtın yanlış: bu sohbette araçların VAR (bash, files, github, zip, run_python, web_search...). Terminalin/erişimin yok deme. Kullanıcının son isteğini şimdi uygun araç bloğuyla yap; yanıtını ```tool bloğuyla bitir.",
+      });
+      continue;
+    }
     if (!call) return prefix + visible;
     prefix += visible ? visible + "\n\n" : "";
     msgs.push({ role: "assistant", content: round });
