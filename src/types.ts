@@ -10,7 +10,8 @@ export type Attachment = {
   truncated?: boolean;
 };
 
-export type AgentStep = { label: string; status: "run" | "ok" | "err" };
+export type PlanItem = { text: string; done: boolean };
+export type AgentStep = { label: string; status: "run" | "ok" | "err"; /** plan aracı: ilerleme listesi */ plan?: PlanItem[] };
 export type AgentFile = { name: string; url: string };
 
 export type Source = { title: string; url: string; snippet: string };

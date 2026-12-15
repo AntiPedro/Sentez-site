@@ -81,8 +81,6 @@ export default function App() {
   const metaApi = useMeta();
   const [webSearch, setWebSearch] = useState<boolean>(() => loadJSON("sentez:web", false));
   useEffect(() => saveJSON("sentez:web", webSearch), [webSearch]);
-  const [agent, setAgent] = useState<boolean>(() => loadJSON("sentez:agent", false));
-  useEffect(() => saveJSON("sentez:agent", agent), [agent]);
 
   const chat = useChat({
     settings,
@@ -90,7 +88,6 @@ export default function App() {
     isImage,
     effort,
     webSearch,
-    agent,
     onUsage: metaApi.recordUsage,
     onDone: (id, content) => {
       if (settings.autoRead) speak(id, content, settings.voiceLang);
@@ -272,8 +269,6 @@ export default function App() {
       enterToSend={settings.enterToSend}
       webSearch={webSearch}
       onWebSearch={setWebSearch}
-      agent={agent}
-      onAgent={setAgent}
       voiceLang={settings.voiceLang}
     />
   );
