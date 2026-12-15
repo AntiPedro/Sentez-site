@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sentez — Ajan terminali</title>
+    <style>
+      html, body { height: 100%; margin: 0; background: #0d0d0d; color: #e8e8e8; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+      #app { display: grid; grid-template-rows: auto 1fr; height: 100%; }
+      #bar { display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-bottom: 1px solid #2a2a2a; font-family: system-ui, sans-serif; }
+      #bar b { font-weight: 600; }
+      #status { color: #9a9a9a; flex: 1; }
+      #dot { width: 9px; height: 9px; border-radius: 50%; background: #777; flex: none; }
+      #dot.ok { background: #34d399; } #dot.busy { background: #fbbf24; } #dot.err { background: #f87171; }
+      button { background: #1c1c1c; color: inherit; border: 1px solid #333; border-radius: 8px; padding: 4px 10px; cursor: pointer; }
+      #term { min-height: 0; padding: 8px 0 8px 12px; overflow: hidden; }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <div id="bar">
+        <span id="dot"></span><b>Sentez · Ajan terminali</b><span id="status">Hazırlanıyor…</span>
+        <button id="restart" title="Sandbox'ı yeniden kurar; /workspace içeriği silinir">Çalışma alanını sıfırla</button>
+      </div>
+      <div id="term"></div>
+    </div>
+    <script type="module" src="/src/runner/agentTerm.ts"></script>
+  </body>
+</html>
