@@ -93,7 +93,7 @@ export function useChat(opts: {
         messages: c.messages.map((m, i) =>
           i >= c.messages.length - 2
             ? m
-            : { ...m, image: undefined, attachments: m.attachments?.map((a) => ({ ...a, dataUrl: undefined, text: undefined })) },
+            : { ...m, image: undefined, attachments: m.attachments?.map((a) => ({ ...a, dataUrl: undefined, text: undefined })), steps: m.steps?.map((st) => ({ ...st, input: undefined, output: undefined })) },
         ),
         forks: undefined,
       }));

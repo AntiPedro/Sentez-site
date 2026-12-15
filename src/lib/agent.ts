@@ -84,6 +84,23 @@ function wantsAction(msgs: ChatMessage[]): boolean {
   return ACTION_RE.test(text);
 }
 
+const DETAIL_MAX = 3000;
+const cut = (t: string) => (t.length > DETAIL_MAX ? t.slice(0, DETAIL_MAX) + `\n…[${t.length - DETAIL_MAX} karakter daha]` : t);
+
+/** Adım ayrıntısı için çağrıyı okunur metne çevirir (bash: komutun kendisi). */
+function stepInput(call: Call): string {
+  const a = call.args ?? {};
+  if (call.name === "bash") return cut(String(a.command ?? ""));
+  if (call.name === "run_js" || call.name === "run_python") return cut(String(a.code ?? ""));
+  if (call.name === "files" && a.action === "write" && Array.isArray(a.files))
+    return cut(a.files.map((f: any) => `# ${f?.path}\n${String(f?.content ?? "")}`).join("\n\n"));
+  try {
+    return cut(JSON.stringify(call.name === "plan" ? a : { ...a }, null, 2));
+  } catch {
+    return "";
+  }
+}
+
 const TOOL_RE = /```tool\s*\n([\s\S]*?)```/;
 export const stripToolBlocks = (t: string) => t.replace(/```tool[\s\S]*?(```|$)/g, "").trim();
 
@@ -639,7 +656,7 @@ export async function runAgent(o: {
       msgs.push({ role: "user", content: "[ARAÇ SONUCU]\nHATA: araç bloğundaki JSON geçersiz. Geçerli JSON ile tekrar dene veya cevabı yaz." });
       continue;
     }
-    const step: AgentStep = { label: label(call), status: "run" };
+    const step: AgentStep = { label: label(call), status: "run", input: stepInput(call) };
     steps.push(step);
     o.onSteps(steps.map((s) => ({ ...s })));
     let result: string;
@@ -651,6 +668,7 @@ export async function runAgent(o: {
       result = "HATA: " + (e instanceof Error ? e.message : String(e));
       step.status = "err";
     }
+    step.output = cut(result);
     if (call.name === "plan" && step.status === "ok" && ctx.plan) {
       for (const prev of steps) delete prev.plan; // yalnızca en güncel plan görünsün
       step.plan = ctx.plan.map((p) => ({ ...p }));
