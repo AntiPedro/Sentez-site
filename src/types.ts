@@ -10,6 +10,9 @@ export type Attachment = {
   truncated?: boolean;
 };
 
+export type AgentStep = { label: string; status: "run" | "ok" | "err" };
+export type AgentFile = { name: string; url: string };
+
 export type Source = { title: string; url: string; snippet: string };
 
 export type Message = {
@@ -27,6 +30,10 @@ export type Message = {
   sources?: Source[];
   /** Web'de aranıyor… */
   searching?: boolean;
+  /** Ajan araç adımları */
+  steps?: AgentStep[];
+  /** Ajanın ürettiği indirilebilir dosyalar (blob; yeniden yüklemede kaybolur) */
+  files?: AgentFile[];
 };
 
 /** Cevap dalları: bir noktadan sonraki alternatif mesaj dizileri */
@@ -72,6 +79,10 @@ export type Settings = {
   enterToSend: boolean;
   /** Tavily API anahtarı (isteğe bağlı). Boşsa Vikipedi ile aranır. */
   searchKey: string;
+  /** GitHub kişisel erişim token'ı (yalnızca bu tarayıcıda saklanır) */
+  githubToken: string;
+  /** Ajanın varsayılan reposu: sahip/ad */
+  githubRepo: string;
   /** Sesli giriş ve okuma dili */
   voiceLang: string;
   /** Yanıtı otomatik sesli oku */

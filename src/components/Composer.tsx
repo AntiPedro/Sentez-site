@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, ArrowUp, FileText, Globe, ImagePlus, Loader2, Mic, Paperclip, Plus, Sparkles, Square, X, Image as ImageIcon } from "lucide-react";
+import { AlertCircle, ArrowUp, Bot, FileText, Globe, ImagePlus, Loader2, Mic, Paperclip, Plus, Sparkles, Square, X, Image as ImageIcon } from "lucide-react";
 import type { ApiModel, Attachment, Effort } from "../types";
 import { formatSize, uid } from "../lib/utils";
 import { extractText, isDocument } from "../lib/documents";
@@ -24,6 +24,8 @@ type Props = {
   enterToSend?: boolean;
   webSearch: boolean;
   onWebSearch: (on: boolean) => void;
+  agent: boolean;
+  onAgent: (on: boolean) => void;
   voiceLang: string;
 };
 
@@ -34,6 +36,12 @@ function readFile(file: File): Promise<Attachment> {
   return new Promise((resolve) => {
     const base: Attachment = { id: uid(), name: file.name, mime: file.type, size: file.size };
     if (file.type.startsWith("image/") && file.size < 1_500_000) {
+      const fr = new FileReader();
+      fr.onload = () => resolve({ ...base, dataUrl: String(fr.result) });
+      fr.onerror = () => resolve(base);
+      fr.readAsDataURL(file);
+    } else if (/\.zip$/i.test(file.name) && file.size < 8 * 1024 * 1024) {
+      // Ajan zip'i açıp içine bakabilsin diye içeriği sakla
       const fr = new FileReader();
       fr.onload = () => resolve({ ...base, dataUrl: String(fr.result) });
       fr.onerror = () => resolve(base);
@@ -91,6 +99,8 @@ export function Composer({
   enterToSend = true,
   webSearch,
   onWebSearch,
+  agent,
+  onAgent,
   voiceLang,
 }: Props) {
   const [text, setText] = useState("");
@@ -212,7 +222,7 @@ export function Composer({
               key={f.id}
               className="group relative flex items-center gap-2 rounded-2xl bg-bg py-1.5 pl-1.5 pr-3 ring-1 ring-line"
             >
-              {f.dataUrl ? (
+              {f.dataUrl && f.mime.startsWith("image/") ? (
                 <img src={f.dataUrl} alt={f.name} className="h-9 w-9 rounded-xl object-cover" />
               ) : (
                 <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface">
@@ -335,6 +345,18 @@ export function Composer({
                 }}
               />
             )}
+            {!isImage && (
+              <MenuItem
+                icon={<Bot size={16} />}
+                label="Ajan modu"
+                active={agent}
+                onClick={() => {
+                  setMenuOpen(false);
+                  onAgent(!agent);
+                  taRef.current?.focus();
+                }}
+              />
+            )}
             {canGenerateImage && (
               <MenuItem
                 icon={<Sparkles size={16} />}
@@ -357,6 +379,18 @@ export function Composer({
             >
               <Globe size={15} />
               <span className="max-sm:hidden">Web</span>
+              <X size={13} className="opacity-70" />
+            </button>
+          )}
+
+          {agent && !isImage && (
+            <button
+              onClick={() => onAgent(false)}
+              title="Ajan modunu kapat"
+              className="animate-pop inline-flex h-9 items-center gap-1.5 rounded-full bg-ink pl-3 pr-2.5 text-[13px] font-medium text-ink-fg transition-opacity hover:opacity-85"
+            >
+              <Bot size={15} />
+              <span className="max-sm:hidden">Ajan</span>
               <X size={13} className="opacity-70" />
             </button>
           )}

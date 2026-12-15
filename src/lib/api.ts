@@ -85,7 +85,7 @@ const authHeaders = (key: string) => ({
 /* ───────────────────────── Sohbet (OpenAI uyumlu, SSE akışı) ───────────────────────── */
 
 type ChatPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
-type ChatMessage = { role: "system" | "user" | "assistant"; content: string | ChatPart[] };
+export type ChatMessage = { role: "system" | "user" | "assistant"; content: string | ChatPart[] };
 
 function userContent(content: string, attachments?: Attachment[]): string | ChatPart[] {
   if (!attachments?.length) return content;
