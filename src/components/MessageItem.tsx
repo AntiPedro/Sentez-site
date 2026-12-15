@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AlertCircle, Check, ChevronLeft, ChevronRight, Copy, Download, FileText, Globe, Pencil, RefreshCw, Square, Volume2 } from "lucide-react";
+import { AlertCircle, Check, ChevronLeft, ChevronRight, Copy, Download, FileText, Globe, Loader2, Pencil, RefreshCw, Square, Volume2, Wrench, X } from "lucide-react";
 import type { Message } from "../types";
 import { Markdown } from "./Markdown";
 import { getError } from "../lib/errors";
@@ -216,6 +216,18 @@ export function MessageItem({ message: m, busy, reasoningOpen, onEdit, onRegener
         <Reasoning text={m.reasoning} streaming={reasoningStreaming} defaultOpen={reasoningOpen || reasoningStreaming} />
       )}
 
+      {m.steps && m.steps.length > 0 && (
+        <div className="mb-2 space-y-1">
+          {m.steps.map((s, i) => (
+            <div key={i} className="flex items-center gap-2 text-[13px] text-muted">
+              {s.status === "run" ? <Loader2 size={13} className="shrink-0 animate-spin" /> : s.status === "ok" ? <Check size={13} className="shrink-0" /> : <X size={13} className="shrink-0 text-red-500" />}
+              <Wrench size={12} className="shrink-0 opacity-60" />
+              <span className="truncate">{s.label}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
       {m.searching && (
         <div className="mb-2 flex items-center gap-2 text-sm text-muted">
           <Globe size={14} />
@@ -240,6 +252,16 @@ export function MessageItem({ message: m, busy, reasoningOpen, onEdit, onRegener
       {m.image && (
         <div className="mt-3 inline-block overflow-hidden rounded-3xl border border-line">
           <img src={m.image} alt="Oluşturulan görsel" className="block h-auto w-full max-w-[420px]" />
+        </div>
+      )}
+
+      {m.files && m.files.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {m.files.map((f) => (
+            <a key={f.url} href={f.url} download={f.name} className="inline-flex items-center gap-2 rounded-full border border-line px-3.5 py-1.5 text-sm transition-colors hover:bg-surface">
+              <Download size={14} /> {f.name}
+            </a>
+          ))}
         </div>
       )}
 
