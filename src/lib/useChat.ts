@@ -316,6 +316,25 @@ export function useChat(opts: {
   const runAssistant = useCallback(
     (convId: string, history: Message[]) => {
       if (endedIds()[convId]) return;
+      // Ağır küfür 3. kez tekrarlandıysa modele hiç sormadan sohbeti kapat.
+      if (abuseStrikes(history) >= 3) {
+        cancelRef.current?.();
+        const reason = "Tekrarlanan küfür ve hakaret";
+        const e = { reason, at: Date.now() };
+        lockConv(convId, e);
+        const closing: Message = {
+          id: uid(),
+          role: "assistant",
+          content: "Bu sohbet, tekrarlanan küfür ve hakaret nedeniyle sonlandırıldı.",
+          createdAt: Date.now(),
+          status: "done",
+          endsChat: { reason },
+        };
+        setConvs((prev) =>
+          prev.map((c) => (c.id === convId ? { ...c, ended: e, messages: [...c.messages, closing], updatedAt: Date.now() } : c)),
+        );
+        return;
+      }
       cancelRef.current?.();
       const { modelId, isImage, settings, effort } = optsRef.current;
       const key = resolveApiKey(settings);
