@@ -19,8 +19,21 @@ export type BridgeOp = BridgeRequest["op"];
 export type BridgeReply = { id: string; ok: boolean; error?: string; [k: string]: any };
 export type BridgeInfo = { phase: "loading" | "ready" | "error"; message: string; python: boolean; wisp: boolean };
 
-export const CLOSED_MSG = "Ajan terminali kapalı. Ayarlar → Ajan → “Ajan terminalini aç” ile aç (sekme açık kalmalı).";
+export const CLOSED_MSG = "Ajan terminali kapalı. Ayarlar → Ajan bölümünden “Otomatik başlat”ı aç (Safari'de “Ajan terminalini aç” ile sekmede aç).";
 export const TERMINAL_PATH = "/runner-agent.html";
+export const AUTO_KEY = "sentez:agent-auto";
+export const AUTO_EVENT = "sentez:agent-auto-change";
+export const PANEL_EVENT = "sentez:agent-panel";
+
+/** Bu sayfa yalıtımlıysa (Chrome/Edge/Firefox) terminal sayfanın içine gömülebilir. */
+export const canEmbedRunner = () => typeof crossOriginIsolated !== "undefined" && crossOriginIsolated;
+/** Ajan terminali otomatik başlasın mı? Varsayılan: evet. */
+export const agentAutoOn = () => localStorage.getItem(AUTO_KEY) !== "0";
+export function setAgentAuto(v: boolean) {
+  localStorage.setItem(AUTO_KEY, v ? "1" : "0");
+  dispatchEvent(new Event(AUTO_EVENT));
+}
+export const showAgentPanel = (v: boolean) => dispatchEvent(new CustomEvent(PANEL_EVENT, { detail: v }));
 
 let channel: BroadcastChannel | null = null;
 const getChannel = () => (channel ??= new BroadcastChannel("sentez-agent"));
@@ -72,7 +85,12 @@ export async function bridgeAlive(): Promise<BridgeInfo | null> {
  */
 export async function bridgeCall<T extends BridgeReply = BridgeReply>(op: BridgeOp, args: Record<string, unknown> = {}, timeout = 30_000): Promise<T> {
   if (Date.now() - lastAlive > 5000) {
-    const info = await bridgeAlive();
+    let info = await bridgeAlive();
+    // Otomatik başlatma: gömülü terminal henüz açılıyor olabilir, biraz bekle
+    for (let i = 0; !info && i < 20 && canEmbedRunner() && agentAutoOn(); i++) {
+      await new Promise((r) => setTimeout(r, 1000));
+      info = await bridgeAlive();
+    }
     if (!info) throw new Error(CLOSED_MSG);
     if (info.phase === "error") throw new Error(`Ajan terminali başlatılamadı: ${info.message}`);
   }

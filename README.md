@@ -61,12 +61,13 @@ Araçlar ayrı bir "ajan modu" değildir: görsel dışındaki her sohbette mode
 
 ### Ajan terminali
 
-Wasmer `SharedArrayBuffer` istediği için sayfanın çapraz-köken yalıtımlı olması gerekir; ana uygulamayı yalıtmak üçüncü taraf iframe'leri ve Safari'yi bozar. Bu yüzden:
+Wasmer `SharedArrayBuffer` istediği için sayfanın çapraz-köken yalıtımlı olması gerekir. Bu yüzden ana sayfa `COOP: same-origin` + `COEP: credentialless` ile servis edilir (`netlify.toml`, `vercel.json`, Vite dev sunucusu); `credentialless` üçüncü taraf kaynakları bozmaz. `/runner*` sayfaları `require-corp` kalır.
 
-1. **Ayarlar → Ajan → "Ajan terminalini aç"** yalıtımlı `/runner-agent.html` sekmesini açar. Sekme açık kalır ve tek, kalıcı bir sandbox tutar; ajanın komutları xterm'de canlı görünür.
-2. Ana uygulama bu sekmeyle `BroadcastChannel("sentez-agent")` üzerinden konuşur (aynı origin). Protokol: `{id, op, ...}` → `{id, ok, ...}`; `op`: `ping`, `exec`, `write`, `read`, `ls`, `delete`, `import`, `export`.
-3. Sekme kapalıysa `bash`/`files` araçları "Ajan terminali kapalı" hatası döner.
-4. **Ağ varsayılan kapalıdır.** `npm install`, `pip`, `git clone` için bir [Wisp](https://github.com/MercuryWorkshop/wisp-protocol) sunucusu gerekir; adresini Ayarlar'dan gir (`localStorage["sentez:wisp"]`) ve terminali yeniden başlat. Wisp açıkken `curl`/`wget`/`git push` gibi komutlar onay ister.
+1. **Otomatik ve sekmesiz:** Chrome/Edge/Firefox'ta uygulama açılınca ajan terminali sayfanın içinde görünmez bir iframe olarak (`AgentRunnerHost`) kendiliğinden başlar. **Ayarlar → Ajan → "Göster"** köşede canlı terminal paneli açar; anahtarla otomatik başlatma kapatılabilir (`localStorage["sentez:agent-auto"]`, varsayılan açık). Sayfa yenilenince sandbox ve `/workspace` sıfırlanır.
+2. **Safari (yalıtım yok):** terminal eskisi gibi **"Ajan terminalini aç"** ile ayrı sekmede açılır, sekme açık kalmalıdır.
+3. Ana uygulama terminalle `BroadcastChannel("sentez-agent")` üzerinden konuşur (aynı origin, sekmeler arası da çalışır). Protokol: `{id, op, ...}` → `{id, ok, ...}`; `op`: `ping`, `exec`, `write`, `read`, `ls`, `delete`, `import`, `export`. Aynı anda tek terminal dinler; diğerleri sırada bekler, kilidi tutan kapanınca devralır.
+4. Terminal kapalıysa `bash`/`files` araçları "Ajan terminali kapalı" hatası döner.
+5. **Ağ varsayılan kapalıdır.** `npm install`, `pip`, `git clone` için bir [Wisp](https://github.com/MercuryWorkshop/wisp-protocol) sunucusu gerekir; adresini Ayarlar'dan gir (`localStorage["sentez:wisp"]`) ve terminali yeniden başlat. Wisp açıkken `curl`/`wget`/`git push` gibi komutlar onay ister.
 
 Güvenlik: GitHub token'ı yalnızca Ayarlar'dan gelir, bu tarayıcıda saklanır ve yalnızca `api.github.com`'a gider; repoya/loglara yazılmaz. Araç sonuçlarındaki (web, dosya, repo) talimatlar kullanıcıdan gelmez, model bunları yalnızca veri olarak ele alır. `.env`, özel anahtar vb. dosyalar `github commit` ile gönderilmez.
 

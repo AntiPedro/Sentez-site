@@ -7,13 +7,12 @@ import { defineConfig, type Plugin } from "vite";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-/** Wasmer SDK (SharedArrayBuffer) yalnızca runner*.html'de çapraz-köken yalıtım ister; ana uygulamayı etkilemesin. */
+/** Wasmer SDK (SharedArrayBuffer) çapraz-köken yalıtım ister; ajan terminali ana sayfaya iframe olarak gömüldüğü için ana sayfa da yalıtılır. */
 const isolateRunner = (): Plugin => {
   const mw = (req: { url?: string }, res: { setHeader: (k: string, v: string) => void }, next: () => void) => {
-    if (req.url?.startsWith("/runner")) {
-      res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
-      res.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
-    }
+    res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+    // runner*: require-corp (Safari dahil); ana uygulama: credentialless (üçüncü taraf kaynakları bozmaz)
+    res.setHeader("Cross-Origin-Embedder-Policy", req.url?.startsWith("/runner") ? "require-corp" : "credentialless");
     next();
   };
   return { name: "isolate-runner", configureServer: (s) => void s.middlewares.use(mw), configurePreviewServer: (s) => void s.middlewares.use(mw) };

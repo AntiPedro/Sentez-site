@@ -8,6 +8,19 @@
 [build.environment]
   NODE_VERSION = "22"
 
+# Ana uygulama: Wasmer'ı sayfaya gömmek (iframe) için yalıtım. "credentialless" üçüncü taraf kaynakları bozmaz (Safari desteklemez → sekme yöntemi)
+[[headers]]
+  for = "/"
+  [headers.values]
+    Cross-Origin-Opener-Policy = "same-origin"
+    Cross-Origin-Embedder-Policy = "credentialless"
+
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cross-Origin-Opener-Policy = "same-origin"
+    Cross-Origin-Embedder-Policy = "credentialless"
+
 # Node çalıştırıcı (WebContainer) çapraz-köken yalıtım ister; yalnızca bu sayfada
 [[headers]]
   for = "/runner*"

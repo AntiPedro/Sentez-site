@@ -21,6 +21,7 @@ import type { SettingsTab } from "./components/SettingsModal";
 const SettingsModal = lazy(() => import("./components/SettingsModal").then((m) => ({ default: m.SettingsModal })));
 import { resolveApiKey } from "./lib/api";
 import { cn } from "./utils/cn";
+import { AgentRunnerHost } from "./components/AgentRunnerHost";
 
 const DEFAULT_SETTINGS: Settings = {
   theme: "light",
@@ -526,6 +527,7 @@ export default function App() {
           onClose={() => setShareOpen(false)}
         />
       )}
+      <AgentRunnerHost />
     </div>
     </CodePanelContext.Provider>
   );

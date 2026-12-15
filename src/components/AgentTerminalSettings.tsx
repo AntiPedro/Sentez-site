@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Terminal } from "lucide-react";
-import { bridgeAlive, openAgentTerminal, type BridgeInfo } from "../lib/sandboxBridge";
+import { agentAutoOn, bridgeAlive, canEmbedRunner, openAgentTerminal, setAgentAuto, showAgentPanel, type BridgeInfo } from "../lib/sandboxBridge";
 import { cn } from "../utils/cn";
-import { Row, StatusPill, btnCls, inputCls } from "./SettingsUi";
+import { Row, StatusPill, Switch, btnCls, inputCls } from "./SettingsUi";
 
 const WISP_KEY = "sentez:wisp";
 
@@ -10,6 +10,8 @@ const WISP_KEY = "sentez:wisp";
 export function AgentTerminalSettings() {
   const [info, setInfo] = useState<BridgeInfo | null | undefined>(undefined);
   const [blocked, setBlocked] = useState(false);
+  const embed = canEmbedRunner();
+  const [auto, setAuto] = useState(agentAutoOn);
   const [wisp, setWisp] = useState(() => localStorage.getItem(WISP_KEY) ?? "");
 
   useEffect(() => {
@@ -53,7 +55,8 @@ export function AgentTerminalSettings() {
         title="Ajan terminali"
         desc={
           <>
-            Ajanın <code>bash</code>/<code>files</code> araçları için tarayıcıda çalışan, oturum boyunca kalıcı bir Wasmer sandbox'ı (/workspace). Sekme açık kalmalı; ajanın yaptıkları orada canlı görünür.
+            Ajanın <code>bash</code>/<code>files</code> araçları için tarayıcıda çalışan, kalıcı bir Wasmer sandbox'ı (/workspace).
+            {embed ? " Sayfanın içinde arka planda çalışır; ayrı sekme gerekmez. Sayfayı yenilersen çalışma alanı sıfırlanır." : " Bu tarayıcı çapraz-köken yalıtımı desteklemiyor (ör. Safari); terminal ayrı bir sekmede açılır ve sekme açık kalmalı."}
             {info?.phase === "error" && <span className="mt-1 block text-red-500">{info.message}</span>}
             {blocked && <span className="mt-1 block text-red-500">Açılır pencere engellendi; tarayıcıdan bu site için izin ver.</span>}
           </>
@@ -61,14 +64,25 @@ export function AgentTerminalSettings() {
       >
         <div className="flex items-center gap-2.5">
           {pill}
-          <button
-            className={btnCls}
-            onClick={() => {
-              setBlocked(!openAgentTerminal());
-            }}
-          >
-            <Terminal size={14} /> {info ? "Sekmeye git" : "Ajan terminalini aç"}
-          </button>
+          {embed ? (
+            <>
+              <button className={btnCls} disabled={!auto} onClick={() => showAgentPanel(true)}>
+                <Terminal size={14} /> Göster
+              </button>
+              <Switch
+                checked={auto}
+                label="Ajan terminalini otomatik başlat"
+                onChange={(v) => {
+                  setAuto(v);
+                  setAgentAuto(v);
+                }}
+              />
+            </>
+          ) : (
+            <button className={btnCls} onClick={() => setBlocked(!openAgentTerminal())}>
+              <Terminal size={14} /> {info ? "Sekmeye git" : "Ajan terminalini aç"}
+            </button>
+          )}
         </div>
       </Row>
       <Row

@@ -274,20 +274,6 @@ async function handle(req: BridgeRequest): Promise<Record<string, unknown>> {
 /* ───────────── Kanal ───────────── */
 
 async function start() {
-  // Aynı anda yalnızca bir ajan terminali sekmesi dinlesin
-  if (navigator.locks) {
-    const got = await new Promise<boolean>((resolve) => {
-      void navigator.locks.request("sentez-agent-tab", { ifAvailable: true }, (lock) => {
-        resolve(!!lock);
-        return lock ? new Promise<void>(() => {}) : undefined; // sekme kapanana dek tut
-      });
-    });
-    if (!got) {
-      setStatus("Başka bir ajan terminali sekmesi zaten açık; bunu kapat.", "err");
-      say(`${C.yellow}Başka bir ajan terminali sekmesi açık. Bu sekmeyi kapatabilirsin.${C.off}`);
-      return;
-    }
-  }
   const ch = new BroadcastChannel("sentez-agent");
   ch.onmessage = async (ev: MessageEvent) => {
     const req = ev.data as BridgeRequest;
@@ -301,7 +287,19 @@ async function start() {
       ch.postMessage({ id: req.id, ok: false, error: msg });
     }
   };
-  booting = boot();
+  // Aynı anda yalnızca bir terminal dinler (köprü sekmeler arası çalışır). Diğerleri sırada bekler;
+  // kilidi tutan kapanınca sıradaki otomatik devralır.
+  if (navigator.locks) {
+    setStatus("Başka bir pencerede ajan terminali çalışıyor; yedek olarak bekleniyor", "");
+    say(`${C.dim}Başka bir sekmede ajan terminali çalışıyor. O kapanınca burası devralır.${C.off}`);
+    void navigator.locks.request("sentez-agent-tab", () => {
+      booting = boot();
+      return new Promise<void>(() => {}); // pencere kapanana dek tut
+    });
+  } else {
+    booting = boot();
+  }
 }
 
+if (new URLSearchParams(location.search).has("embed")) document.querySelector<HTMLElement>("#bar b")?.remove();
 void start();
