@@ -72,6 +72,18 @@ type Call = { name: string; args: Record<string, any> };
 type Ctx = { settings: Settings; attachments: Attachment[]; signal: AbortSignal; onFile: (f: AgentFile) => void; plan: PlanItem[] | null };
 
 const REFUSAL_RE = /(terminal(im)? (yok|bulunm)|shell (erişim|yok)|(komut|kod)\w* çalıştıramı|çalıştıramam|yetkim (yok|bulunm)|erişimim (yok|bulunm)|erişemem|erişemiyorum|bir yapay zeka (modeli)?yim|i (do not|don't) have (access|a terminal)|cannot (run|execute))/i;
+const SELF_DO_RE = /(terminal(de|inde|ini|e)\b|komut satırı|çalıştırman|çalıştırabilirsin|kendin çalıştır|şunu çalıştır|sen çalıştır)/i;
+const RUNNABLE_FENCE_RE = /```(sh|bash|shell|zsh|cmd|powershell|ps1|python|py)\b/i;
+const ACTION_RE = /(çalıştır|bash|komut|terminal|\bzip\b|aç\b|açıp|listele|commit|push|github|repo|indir|python|npm|pip|dosya)/i;
+
+/** Kullanıcının son mesajı bir işlem (çalıştırma/dosya/zip/github) istiyor mu? */
+function wantsAction(msgs: ChatMessage[]): boolean {
+  const last = [...msgs].reverse().find((m) => m.role === "user" && !(typeof m.content === "string" && m.content.startsWith("[ARAÇ SONUCU")) && !(typeof m.content === "string" && m.content.startsWith("[SİSTEM]")));
+  if (!last) return false;
+  const text = typeof last.content === "string" ? last.content : last.content.map((p) => (p.type === "text" ? p.text : "")).join(" ");
+  return ACTION_RE.test(text);
+}
+
 const TOOL_RE = /```tool\s*\n([\s\S]*?)```/;
 export const stripToolBlocks = (t: string) => t.replace(/```tool[\s\S]*?(```|$)/g, "").trim();
 
@@ -609,7 +621,7 @@ export async function runAgent(o: {
     const visible = stripToolBlocks(round);
     const call = parseCall(round);
     // Model "terminalim yok / yetkim yok" diyerek reddediyorsa bir kez araç kullanmaya zorla
-    if (!call && !nudged && steps.length === 0 && visible.length < 3000 && REFUSAL_RE.test(visible)) {
+    if (!call && !nudged && steps.length === 0 && wantsAction(msgs) && (REFUSAL_RE.test(visible) || SELF_DO_RE.test(visible) || RUNNABLE_FENCE_RE.test(round))) {
       nudged = true;
       msgs.push({ role: "assistant", content: round });
       msgs.push({
