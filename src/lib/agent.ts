@@ -91,6 +91,18 @@ const cut = (t: string) => (t.length > DETAIL_MAX ? t.slice(0, DETAIL_MAX) + `\n
 function stepInput(call: Call): string {
   const a = call.args ?? {};
   if (call.name === "bash") return cut(String(a.command ?? ""));
+  if (call.name === "files") {
+    const d = String(a.dir ?? "");
+    const p = String(a.path ?? "");
+    switch (a.action) {
+      case "ls": return `ls${a.recursive ? " -R" : ""} ${p || "."}`;
+      case "read": return `cat ${p}`;
+      case "delete": return `rm -rf ${p}`;
+      case "import_zip": return `unzip ${a.url ? String(a.url).split(/[?#]/)[0].split("/").pop() : a.attachment ?? "arsiv.zip"} -d /workspace/${d}`;
+      case "import_attachment": return a.unzip ? `unzip ${a.name ?? "ek.zip"} -d /workspace/${d}` : `cp ${a.name ?? "ek"} /workspace/${d}`;
+      case "export_zip": return `zip -r ${a.name ?? (d.split("/").filter(Boolean).pop() ?? "calisma-alani")}.zip ${d || "."}`;
+    }
+  }
   if (call.name === "run_js" || call.name === "run_python") return cut(String(a.code ?? ""));
   if (call.name === "files" && a.action === "write" && Array.isArray(a.files))
     return cut(a.files.map((f: any) => `# ${f?.path}\n${String(f?.content ?? "")}`).join("\n\n"));
@@ -512,10 +524,10 @@ async function filesTool(a: Record<string, any>, c: Ctx): Promise<string> {
       if (att.dataUrl) {
         const buf = await (await fetch(att.dataUrl)).arrayBuffer();
         if (isZipName(att.name) && a.unzip) {
-          const r = await bridgeCall("import", { dir, zip: buf }, 120_000);
+          const r = await bridgeCall("import", { dir, name: att.name, zip: buf }, 120_000);
           return `${att.name} açıldı: ${r.written} dosya → /workspace/${dir}`;
         }
-        await bridgeCall("import", { dir, files: [{ path: att.name, data: buf }] }, 60_000);
+        await bridgeCall("import", { dir, name: att.name, files: [{ path: att.name, data: buf }] }, 60_000);
         return `${att.name} (${att.size} B) → /workspace/${dir ? dir + "/" : ""}${att.name}`;
       }
       if (att.text) {
@@ -527,13 +539,16 @@ async function filesTool(a: Record<string, any>, c: Ctx): Promise<string> {
     }
     case "import_zip": {
       let buf: ArrayBuffer;
+      let zipName = "arsiv.zip";
+      if (a.url) zipName = String(a.url).split(/[?#]/)[0].split("/").pop() || zipName;
       if (a.url) buf = await (await browserFetch(String(a.url), {}, c.signal)).arrayBuffer();
       else {
         const att = c.attachments.find((x) => x.name === a.attachment) ?? c.attachments.find((x) => isZipName(x.name) && x.dataUrl);
         if (!att?.dataUrl) throw new Error("Zip eki bulunamadı (url ya da attachment ver; eski mesajların ekleri saklanmaz).");
         buf = await (await fetch(att.dataUrl)).arrayBuffer();
+        zipName = att.name;
       }
-      const r = await bridgeCall("import", { dir: String(a.dir ?? ""), zip: buf }, 120_000);
+      const r = await bridgeCall("import", { dir: String(a.dir ?? ""), name: zipName, zip: buf }, 120_000);
       return `Zip açıldı: ${r.written} dosya → /workspace/${a.dir ?? ""}`;
     }
     case "export_zip": {
@@ -656,7 +671,7 @@ export async function runAgent(o: {
       msgs.push({ role: "user", content: "[ARAÇ SONUCU]\nHATA: araç bloğundaki JSON geçersiz. Geçerli JSON ile tekrar dene veya cevabı yaz." });
       continue;
     }
-    const step: AgentStep = { label: label(call), status: "run", input: stepInput(call) };
+    const step: AgentStep = { label: label(call), tool: call.name, status: "run", input: stepInput(call) };
     steps.push(step);
     o.onSteps(steps.map((s) => ({ ...s })));
     let result: string;

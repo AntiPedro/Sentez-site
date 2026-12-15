@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AlertCircle, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, FileText, Globe, Loader2, Pencil, RefreshCw, Square, Volume2, Wrench, X } from "lucide-react";
+import { AlertCircle, Check, ChevronLeft, ChevronRight, Copy, Download, FileText, Globe, Loader2, Pencil, RefreshCw, Square, Volume2, Wrench, X } from "lucide-react";
 import type { AgentStep, Message } from "../types";
 import { Markdown } from "./Markdown";
 import { getError } from "../lib/errors";
@@ -116,10 +116,40 @@ function Reasoning({ text, streaming, defaultOpen }: { text: string; streaming: 
   );
 }
 
-/** Ajan adımı: tıklayınca çalışan komut/argümanlar ve çıktı açılır. */
+/** Terminal bloğunun küçük başlığı + kopyala düğmesi. */
+function TermLabel({ children, copy }: { children: string; copy?: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <div className="flex items-center justify-between px-3 pt-2 text-[11px] font-medium tracking-wide text-muted">
+      <span>{children}</span>
+      {copy && (
+        <button
+          type="button"
+          aria-label="Kopyala"
+          onClick={() => {
+            void copyText(copy);
+            setDone(true);
+            setTimeout(() => setDone(false), 1200);
+          }}
+          className="rounded-md p-1 hover:bg-hover hover:text-ink"
+        >
+          {done ? <Check size={12} /> : <Copy size={12} />}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Ajan adımı: tıklayınca terminal gibi İstek (komut) ve Yanıt (çıktı) açılır. */
 function StepHead({ s }: { s: AgentStep }) {
   const [open, setOpen] = useState(false);
   const has = !!(s.input || s.output);
+  const isShell = s.tool === "bash" || s.tool === "files";
+  // "çıkış kodu: N" satırını ayır, rozet olarak göster
+  const m = s.output?.match(/^çıkış kodu: (-?\d+)([^\n]*)\n?([\s\S]*)$/);
+  const exit = m ? Number(m[1]) : null;
+  const body = m ? m[3] : s.output ?? "";
+  const failed = s.status === "err" || (exit !== null && exit !== 0);
   return (
     <>
       <button
@@ -131,25 +161,37 @@ function StepHead({ s }: { s: AgentStep }) {
       >
         {s.status === "run" ? <Loader2 size={13} className="shrink-0 animate-spin" /> : s.status === "ok" ? <Check size={13} className="shrink-0" /> : <X size={13} className="shrink-0 text-red-500" />}
         <Wrench size={12} className="shrink-0 opacity-60" />
-        <span className="truncate">{s.label}</span>
-        {has && <ChevronDown size={13} className={cn("shrink-0 transition-transform", open && "rotate-180")} />}
+        <span className={cn("truncate", s.status === "run" && "shimmer-text")}>{s.label}</span>
+        {has && <ChevronRight size={13} className={cn("shrink-0 transition-transform duration-300 ease-smooth", open && "rotate-90")} />}
       </button>
-      {open && has && (
-        <div className="my-1 ml-6 space-y-2 rounded-xl border border-line px-3 py-2 text-[12px]">
-          {s.input && (
-            <div>
-              <div className="mb-0.5 text-[11px] uppercase tracking-wide text-muted">Çalıştırılan</div>
-              <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono">{s.input}</pre>
+      <div className={cn("grid transition-[grid-template-rows,opacity] duration-300 ease-smooth", open && has ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0")}>
+        <div className="overflow-hidden">
+          <div className="my-1.5 ml-6 overflow-hidden rounded-xl border border-line bg-surface font-mono text-[12px] leading-[1.6] text-fg">
+            {s.input && (
+              <div>
+                <TermLabel copy={s.input}>İstek</TermLabel>
+                <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words px-3 pb-2.5 pt-1">
+                  {isShell && <span className="select-none text-muted">$ </span>}
+                  {s.input}
+                </pre>
+              </div>
+            )}
+            <div className={cn(s.input && "border-t border-line")}>
+              <TermLabel copy={body || undefined}>Yanıt</TermLabel>
+              <pre className={cn("max-h-64 overflow-auto whitespace-pre-wrap break-words px-3 pb-2.5 pt-1", failed && "text-red-500")}>
+                {s.status === "run" ? <span className="shimmer-text">çalışıyor…</span> : body || (exit !== null ? "(çıktı yok)" : "")}
+              </pre>
+              {exit !== null && (
+                <div className="flex items-center gap-1.5 border-t border-line px-3 py-1.5 text-[11px] text-muted">
+                  <span className={cn("inline-block h-1.5 w-1.5 rounded-full", exit === 0 ? "bg-ink" : "bg-red-500")} />
+                  çıkış kodu {exit}
+                  {m?.[2]?.trim() ? ` ${m[2].trim()}` : ""}
+                </div>
+              )}
             </div>
-          )}
-          {s.output && (
-            <div>
-              <div className="mb-0.5 text-[11px] uppercase tracking-wide text-muted">Çıktı</div>
-              <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono">{s.output}</pre>
-            </div>
-          )}
+          </div>
         </div>
-      )}
+      </div>
     </>
   );
 }

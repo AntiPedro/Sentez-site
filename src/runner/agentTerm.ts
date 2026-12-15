@@ -30,6 +30,8 @@ fit.fit();
 addEventListener("resize", () => fit.fit());
 const C = { dim: "\x1b[2m", cyan: "\x1b[36m", red: "\x1b[31m", green: "\x1b[32m", yellow: "\x1b[33m", off: "\x1b[0m" };
 const say = (s: string) => term.write(s.replace(/\r?\n/g, "\r\n") + "\r\n");
+/** Ajanın yaptığı her işlemi terminalde `$ komut` olarak göster. */
+const showCmd = (s: string) => say(`${C.cyan}$ ${s}${C.off}`);
 
 /* ───────────── Sandbox yaşam döngüsü ───────────── */
 
@@ -205,11 +207,13 @@ async function handle(req: BridgeRequest): Promise<Record<string, unknown>> {
     }
     case "write":
       await booting;
+      showCmd(`cat > ${(req.files ?? []).map((f) => rel(abs(f.path))).join(" ").slice(0, 160)}`);
       return { written: await writeFiles(req.files ?? []) };
     case "read": {
       await booting;
       const sb = needSandbox();
       const p = abs(req.path);
+      showCmd(`cat ${rel(p) || "."}`);
       if (req.binary) return { data: (await sb.fs.readFile(p)).slice().buffer };
       const bytes = await sb.fs.readFile(p);
       const s = new TextDecoder().decode(bytes);
@@ -218,6 +222,7 @@ async function handle(req: BridgeRequest): Promise<Record<string, unknown>> {
     case "ls": {
       await booting;
       const entries: { path: string; kind: string; size: number }[] = [];
+      showCmd(`ls${req.recursive ? " -R" : ""} ${rel(abs(req.path)) || "."}`);
       await walk(abs(req.path), entries, req.recursive ? 6 : 0, 500);
       return { entries, truncated: entries.length >= 500 };
     }
@@ -225,6 +230,7 @@ async function handle(req: BridgeRequest): Promise<Record<string, unknown>> {
       await booting;
       const p = abs(req.path);
       if (p === ROOT) throw new Error("Çalışma alanının kökü silinemez");
+      showCmd(`rm -rf ${rel(p)}`);
       await needSandbox().fs.remove(p, { recursive: true });
       say(`${C.dim}🗑 silindi: ${rel(p)}${C.off}`);
       return {};
@@ -233,19 +239,24 @@ async function handle(req: BridgeRequest): Promise<Record<string, unknown>> {
       await booting;
       const base = abs(req.dir);
       if (req.zip) {
+        showCmd(`unzip ${req.name || "arsiv.zip"} -d ${base}`);
         const zip = await JSZip.loadAsync(req.zip);
         const list = Object.values(zip.files).filter((f) => !f.dir);
         if (list.length > 5000) throw new Error("Zip çok büyük (5000+ dosya)");
         const files: FileIn[] = [];
         for (const f of list) files.push({ path: `${base}/${f.name}`, data: await f.async("uint8array") });
-        return { written: (await writeFiles(files)).length };
+        const n = (await writeFiles(files)).length;
+        say(`${C.green}↳ ${n} dosya açıldı${C.off}`);
+        return { written: n };
       }
+      showCmd(`cp ${(req.files ?? []).map((f) => f.path).join(" ").slice(0, 120)} ${base}/`);
       const files = (req.files ?? []).map((f) => ({ ...f, path: `${base}/${f.path}` }));
       return { written: (await writeFiles(files)).length };
     }
     case "export": {
       await booting;
       const base = abs(req.dir);
+      showCmd(`zip -r ${(rel(base) || "calisma-alani").split("/").pop()}.zip ${rel(base) || "."}`);
       const zip = new JSZip();
       const list = await filesUnder(base);
       if (!list.length) throw new Error("Dışa aktarılacak dosya yok");

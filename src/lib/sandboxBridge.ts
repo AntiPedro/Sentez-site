@@ -12,7 +12,7 @@ export type BridgeRequest = { id: string } & (
   | { op: "read"; path: string; binary?: boolean }
   | { op: "ls"; path?: string; recursive?: boolean }
   | { op: "delete"; path: string }
-  | { op: "import"; dir?: string; zip?: ArrayBuffer; files?: { path: string; data: ArrayBuffer | Uint8Array }[] }
+  | { op: "import"; dir?: string; name?: string; zip?: ArrayBuffer; files?: { path: string; data: ArrayBuffer | Uint8Array }[] }
   | { op: "export"; dir?: string }
 );
 export type BridgeOp = BridgeRequest["op"];

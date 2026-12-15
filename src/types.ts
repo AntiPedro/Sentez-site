@@ -11,7 +11,7 @@ export type Attachment = {
 };
 
 export type PlanItem = { text: string; done: boolean };
-export type AgentStep = { label: string; status: "run" | "ok" | "err"; /** plan aracı: ilerleme listesi */ plan?: PlanItem[]; /** çalıştırılan komut/argümanlar (açılır ayrıntı) */ input?: string; /** aracın döndürdüğü çıktı (açılır ayrıntı) */ output?: string };
+export type AgentStep = { label: string; /** aracın adı (bash, files, zip…) */ tool?: string; status: "run" | "ok" | "err"; /** plan aracı: ilerleme listesi */ plan?: PlanItem[]; /** çalıştırılan komut/argümanlar (açılır ayrıntı) */ input?: string; /** aracın döndürdüğü çıktı (açılır ayrıntı) */ output?: string };
 export type AgentFile = { name: string; url: string };
 
 export type Source = { title: string; url: string; snippet: string };
