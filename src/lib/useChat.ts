@@ -15,8 +15,10 @@ const ACTIVE_KEY = "sentez:active";
 function loadConvs(): Conversation[] {
   const list = loadJSON<Conversation[]>(KEY, []);
   if (!Array.isArray(list)) return [];
+  const locks = loadJSON<Record<string, { reason: string; at: number }>>("sentez:ended", {});
   return list.map((c) => ({
     ...c,
+    ...(locks[c.id] && !c.ended ? { ended: locks[c.id] } : {}),
     messages: (c.messages ?? []).map((m) => {
       const x = m.files ? { ...m, files: undefined } : m;
       return x.status === "streaming" ? { ...x, status: "stopped" as const } : x;
@@ -24,6 +26,12 @@ function loadConvs(): Conversation[] {
   }));
 }
 
+
+const ENDED_KEY = "sentez:ended";
+/** Kilitli sohbet kimlikleri ayrı bir anahtarda da tutulur; sohbet verisi elle bozulsa bile kilit yeniden uygulanır. */
+const endedIds = (): Record<string, { reason: string; at: number }> => loadJSON(ENDED_KEY, {});
+const lockConv = (id: string, e: { reason: string; at: number }) => saveJSON(ENDED_KEY, { ...endedIds(), [id]: e });
+const isEnded = (id: string | null | undefined, c?: Conversation | null) => !!(id && (c?.ended || endedIds()[id]));
 
 const estTokens = (chars: number) => Math.ceil(chars / 3.6);
 
@@ -257,6 +265,9 @@ export function useChat(opts: {
             onSteps: (steps) => patchMessage(convId, msgId, { steps }),
             onEnd: (reason) => {
               endReason = reason;
+              const e = { reason, at: Date.now() };
+              lockConv(convId, e);
+              setConvs((prev) => prev.map((c) => (c.id === convId ? { ...c, ended: e } : c)));
               patchMessage(convId, msgId, { endsChat: { reason } });
             },
             onFile: (f) => {
@@ -295,6 +306,7 @@ export function useChat(opts: {
   /** Asistan yanıtını üretir: API anahtarı varsa gerçek API, yoksa demo (mock) yanıt. */
   const runAssistant = useCallback(
     (convId: string, history: Message[]) => {
+      if (endedIds()[convId]) return;
       cancelRef.current?.();
       const { modelId, isImage, settings, effort } = optsRef.current;
       const key = resolveApiKey(settings);
@@ -399,6 +411,7 @@ export function useChat(opts: {
     (text: string, attachments: Attachment[] = []) => {
       const content = text.trim();
       if (!content && attachments.length === 0) return;
+      if (isEnded(activeId, convs.find((c) => c.id === activeId))) return;
       cancelRef.current?.();
       const userMsg: Message = {
         id: uid(),
@@ -449,7 +462,7 @@ export function useChat(opts: {
   /** Bir asistan mesajını yeniden üretir. */
   const regenerate = useCallback(
     (msgId: string) => {
-      if (!active) return;
+      if (!active || isEnded(active.id, active)) return;
       const idx = active.messages.findIndex((m) => m.id === msgId);
       if (idx < 1) return;
       let u = idx - 1;
@@ -466,7 +479,7 @@ export function useChat(opts: {
   /** Kullanıcı mesajını düzenleyip bu noktadan yeniden gönderir. */
   const editAndResend = useCallback(
     (msgId: string, text: string) => {
-      if (!active) return;
+      if (!active || isEnded(active.id, active)) return;
       const idx = active.messages.findIndex((m) => m.id === msgId);
       if (idx < 0) return;
       const content = text.trim();
@@ -494,7 +507,7 @@ export function useChat(opts: {
 
   const deleteMessage = useCallback(
     (msgId: string) => {
-      if (!active) return;
+      if (!active || isEnded(active.id, active)) return;
       if (streaming?.msgId === msgId) cancelRef.current?.();
       const convId = active.id;
       setConvs((prev) =>
@@ -550,7 +563,7 @@ export function useChat(opts: {
   /** Cevap dalları arasında geçiş: `key` dalın başladığı yerden önceki mesajın kimliğidir. */
   const switchBranch = useCallback(
     (key: string, target: number) => {
-      if (!activeId) return;
+      if (!activeId || isEnded(activeId, convs.find((c) => c.id === activeId))) return;
       cancelRef.current?.();
       setConvs((prev) =>
         prev.map((c) => {
@@ -570,7 +583,7 @@ export function useChat(opts: {
         }),
       );
     },
-    [activeId],
+    [activeId, convs],
   );
 
   const importConversation = useCallback((conv: Conversation) => {

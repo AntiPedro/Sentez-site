@@ -10,6 +10,8 @@ import { cn } from "../utils/cn";
 type Props = {
   message: Message;
   busy: boolean;
+  /** Sohbet sonlandırıldı: düzenleme, yeniden üretme ve dal geçişi kapalı */
+  locked?: boolean;
   reasoningOpen: boolean;
   onEdit: (id: string, text: string) => void;
   onRegenerate: (id: string) => void;
@@ -196,7 +198,7 @@ function StepHead({ s }: { s: AgentStep }) {
   );
 }
 
-export function MessageItem({ message: m, busy, reasoningOpen, onEdit, onRegenerate, branch, voiceLang = "tr-TR" }: Props) {
+export function MessageItem({ message: m, busy, locked = false, reasoningOpen, onEdit, onRegenerate, branch, voiceLang = "tr-TR" }: Props) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(m.content);
 
@@ -269,8 +271,9 @@ export function MessageItem({ message: m, busy, reasoningOpen, onEdit, onRegener
 
         {!editing && (
           <div className={cn("flex items-center transition focus-within:opacity-100 group-hover:opacity-100 max-md:opacity-100", branch ? "opacity-100" : "opacity-0")}>
-            {branch && <BranchNav branch={branch} />}
+            {branch && !locked && <BranchNav branch={branch} />}
             <CopyBtn text={m.content} />
+            {!locked && (
             <ActionBtn
               label="Düzenle"
               onClick={() => {
@@ -280,6 +283,7 @@ export function MessageItem({ message: m, busy, reasoningOpen, onEdit, onRegener
             >
               <Pencil size={15} />
             </ActionBtn>
+            )}
           </div>
         )}
       </div>
@@ -394,7 +398,7 @@ export function MessageItem({ message: m, busy, reasoningOpen, onEdit, onRegener
           <div className="min-w-0">
             <p className="text-[15px] font-medium leading-6">{getError(m.error).title}</p>
             <p className="text-sm leading-6 text-muted">{getError(m.error).text}</p>
-            {getError(m.error).retry && (
+            {getError(m.error).retry && !locked && (
               <button
                 onClick={() => onRegenerate(m.id)}
                 disabled={busy}
@@ -414,12 +418,14 @@ export function MessageItem({ message: m, busy, reasoningOpen, onEdit, onRegener
 
       {!streaming && m.status !== "error" && (
         <div className={cn("mt-2 flex items-center gap-0.5 transition focus-within:opacity-100 group-hover:opacity-100 max-md:opacity-100", branch ? "opacity-100" : "opacity-0")}>
-          {branch && <BranchNav branch={branch} />}
+          {branch && !locked && <BranchNav branch={branch} />}
           {m.content && <CopyBtn text={m.content} />}
           {m.content && <SpeakBtn id={m.id} text={m.content} lang={voiceLang} />}
-          <ActionBtn label="Yeniden üret" onClick={() => onRegenerate(m.id)} disabled={busy}>
-            <RefreshCw size={15} />
-          </ActionBtn>
+          {!locked && (
+            <ActionBtn label="Yeniden üret" onClick={() => onRegenerate(m.id)} disabled={busy}>
+              <RefreshCw size={15} />
+            </ActionBtn>
+          )}
           {m.image && (
             <ActionBtn label="Görseli indir" onClick={() => downloadFile("sentez-gorsel.svg", m.image!)}>
               <Download size={15} />

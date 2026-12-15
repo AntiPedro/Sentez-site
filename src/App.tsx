@@ -249,7 +249,7 @@ export default function App() {
   };
 
   /** Yapay zeka sohbeti sonlandırdıysa yeni mesaj yazılamaz (önceki mesajı düzenleyince kalkar). */
-  const ended = !streaming && !!(lastMsg?.role === "assistant" && lastMsg.endsChat);
+  const ended = !!active?.ended;
   const handleSend = (text: string, atts: Parameters<typeof chat.send>[1]) => {
     if (ended) return;
     stickRef.current = true;
@@ -425,6 +425,7 @@ export default function App() {
                       key={m.id}
                       message={m}
                       busy={!!streaming}
+                      locked={ended}
                       reasoningOpen={settings.reasoningOpen}
                       onEdit={chat.editAndResend}
                       onRegenerate={chat.regenerate}
@@ -459,7 +460,7 @@ export default function App() {
                   <div className="animate-fade-up rounded-3xl border border-line bg-surface px-5 py-4 text-center">
                     <p className="text-sm font-medium">Bu sohbet sonlandırıldı</p>
                     <p className="mx-auto mt-1 max-w-md text-[13px] leading-5 text-muted">
-                      Bu sohbete yeni mesaj yazamazsın. Yeni bir sohbet başlatabilir ya da önceki bir mesajını düzenleyip oradan devam edebilirsin.
+                      Bu sohbete yeni mesaj yazamazsın, mesajları düzenleyemez ya da yeniden üretemezsin. İstersen yeni bir sohbet başlatabilirsin.
                     </p>
                     <button
                       onClick={() => chat.newChat()}

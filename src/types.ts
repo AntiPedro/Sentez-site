@@ -55,6 +55,8 @@ export type Conversation = {
   folderId?: string | null;
   /** Anahtar: dalın başladığı yerden önceki mesajın kimliği ("root" = en baştan) */
   forks?: Record<string, Fork>;
+  /** Yapay zeka sohbeti kalıcı olarak sonlandırdı: yazma, düzenleme, yeniden üretme, silme ve dal geçişi kapalı. */
+  ended?: { reason: string; at: number };
 };
 
 export type ApiModel = {
