@@ -27,3 +27,14 @@
   [headers.values]
     Cross-Origin-Opener-Policy = "same-origin"
     Cross-Origin-Embedder-Policy = "require-corp"
+
+# NIM proxy (CORS engeli): /nim-api/* → nim fonksiyonu. Geliştirmede Vite middleware karşılar.
+[[redirects]]
+  from = "/nim-api/*"
+  to = "/.netlify/functions/nim/:splat"
+  status = 200
+  force = true
+
+[functions.nim]
+  # Uzun sohbet/ajan turları için azami süre (plan izni dahilinde).
+  timeout = 26

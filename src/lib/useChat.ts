@@ -4,8 +4,8 @@ import { abuseStrikes } from "./abuse";
 import { loadJSON, saveJSON, trySaveJSON, uid } from "./utils";
 import { buildReply } from "./mock";
 import type { ErrorCode } from "./errors";
-import { ApiError, buildChatMessages, generateImage, resolveApiKey, streamChat } from "./api";
-import { modelThinks } from "./models";
+import { ApiError, apiBase, buildChatMessages, generateImage, resolveApiKey, streamChat } from "./api";
+import { modelThinks, realModelId } from "./models";
 import { makeTitle, UNTITLED } from "./title";
 import { webSearch } from "./webSearch";
 import { runAgent } from "./agent";
@@ -17,6 +17,7 @@ function loadConvs(): Conversation[] {
   const list = loadJSON<Conversation[]>(KEY, []);
   if (!Array.isArray(list)) return [];
   const locks = loadJSON<Record<string, { reason: string; at: number }>>("sentez:ended", {});
+  for (const [id, e] of Object.entries(locks)) lockMem.set(id, e);
   return list.map((c) => ({
     ...c,
     ...(locks[c.id] && !c.ended ? { ended: locks[c.id] } : {}),
@@ -31,8 +32,23 @@ function loadConvs(): Conversation[] {
 const ENDED_KEY = "sentez:ended";
 /** Kilitli sohbet kimlikleri ayrı bir anahtarda da tutulur; sohbet verisi elle bozulsa bile kilit yeniden uygulanır. */
 const endedIds = (): Record<string, { reason: string; at: number }> => loadJSON(ENDED_KEY, {});
-const lockConv = (id: string, e: { reason: string; at: number }) => saveJSON(ENDED_KEY, { ...endedIds(), [id]: e });
-const isEnded = (id: string | null | undefined, c?: Conversation | null) => !!(id && (c?.ended || endedIds()[id]));
+
+/**
+ * Açık sayfada bellekte tutulan kilitler. Kilit bekçisi (aşağıda) bunları periyodik olarak
+ * localStorage'a geri yazar: console'dan "sentez:ended" silinse ya da sohbet verisinden
+ * ended açılsa bile kilit en geç birkaç saniyede geri gelir.
+ */
+const lockMem = new Map<string, { reason: string; at: number }>();
+
+const lockConv = (id: string, e: { reason: string; at: number }) => {
+  lockMem.set(id, e);
+  saveJSON(ENDED_KEY, { ...endedIds(), [id]: e });
+};
+export const isEnded = (id: string | null | undefined, c?: Conversation | null) => !!(id && (c?.ended || endedIds()[id]));
+
+/** Model yanıtının sonunda net bir vedalaşma iddiası: "bu sohbeti sonlandırıyorum", "seninle konuşmayacağım" vb. */
+const END_CLAIM_RE =
+  /(sohbeti (sonland|bitir|kapat)[ıi]yor)|seninle [^.!?\n]{0,40}(konuşma|yazışma)[^.!?\n]{0,20}(mayacağım|meyeceğim)|artık [^.!?\n]{0,25}(konuşmayacağım|yazışmayacağım)|sana bir daha [^.!?\n]{0,25}yazmayacağım/i;
 
 const estTokens = (chars: number) => Math.ceil(chars / 3.6);
 
@@ -66,8 +82,6 @@ function forkAt(c: Conversation, i: number): Conversation {
 
 const SPEED = { slow: 1.7, normal: 1, fast: 0.45 } as const;
 
-type Streaming = { convId: string; msgId: string } | null;
-
 export function useChat(opts: {
   settings: Settings;
   modelId: string;
@@ -82,10 +96,12 @@ export function useChat(opts: {
     const id = loadJSON<string | null>(ACTIVE_KEY, null);
     return id;
   });
-  const [streaming, setStreaming] = useState<Streaming>(null);
+  /** Sohbet başına aktif yanıt: convId → msgId. Farklı sohbetlerin yanıtları birbirini etkilemez. */
+  const [streams, setStreams] = useState<Record<string, string>>({});
   /** Klasörün "+" düğmesiyle açılan yeni sohbetin gireceği klasör */
   const [pendingFolderId, setPendingFolderId] = useState<string | null>(null);
-  const cancelRef = useRef<(() => void) | null>(null);
+  /** Sohbet başına durdurma fonksiyonu: convId → cancel */
+  const cancelRefs = useRef(new Map<string, () => void>());
   const optsRef = useRef(opts);
   optsRef.current = opts;
 
@@ -114,6 +130,44 @@ export function useChat(opts: {
     saveJSON(ACTIVE_KEY, activeId);
   }, [activeId]);
 
+  // Kilit bekçisi: bellekteki kilitleri localStorage'a ve state'e periyodik olarak geri yazar.
+  // Console'dan "sentez:ended" silinirse, sohbet verisinden ended açılırsa ya da başka bir sekme
+  // temizlerse kilit en geç 2 sn içinde geri gelir. (Tam koruma imkânsız: tüm depoyu temizleyip
+  // sayfayı yenilemek kalıcı çözümdür — ama bu yol kasıtlı bir temizlik gerektirir.)
+  useEffect(() => {
+    const resync = () => {
+      const stored = endedIds();
+      let restored = false;
+      for (const [id, e] of lockMem) {
+        if (!stored[id]) {
+          stored[id] = e;
+          restored = true;
+        }
+      }
+      if (restored) saveJSON(ENDED_KEY, stored);
+      setConvs((prev) => {
+        let changed = false;
+        const next = prev.map((c) => {
+          const e = stored[c.id];
+          if (e && !c.ended) {
+            changed = true;
+            return { ...c, ended: e };
+          }
+          return c;
+        });
+        return changed ? next : prev;
+      });
+    };
+    const t = setInterval(resync, 2000);
+    addEventListener("storage", resync);
+    addEventListener("focus", resync);
+    return () => {
+      clearInterval(t);
+      removeEventListener("storage", resync);
+      removeEventListener("focus", resync);
+    };
+  }, []);
+
   const patchMessage = useCallback((convId: string, msgId: string, patch: Partial<Message>) => {
     setConvs((prev) =>
       prev.map((c) =>
@@ -129,8 +183,8 @@ export function useChat(opts: {
   }, []);
 
   const stop = useCallback(() => {
-    cancelRef.current?.();
-  }, []);
+    if (activeId) cancelRefs.current.get(activeId)?.();
+  }, [activeId]);
 
   /** Asistan mesajını hazır bir hata koduyla ekler. Gerçek API bağlandığında da aynı yol kullanılır. */
   const failWith = useCallback((convId: string, msgId: string, model: string, code: ErrorCode) => {
@@ -146,7 +200,12 @@ export function useChat(opts: {
     setConvs((prev) =>
       prev.map((c) => (c.id === convId ? { ...c, messages: [...c.messages, msg], updatedAt: Date.now() } : c)),
     );
-    setStreaming((s) => (s && s.msgId === msgId ? null : s));
+    setStreams((prev) => {
+      if (prev[convId] !== msgId) return prev;
+      const next = { ...prev };
+      delete next[convId];
+      return next;
+    });
   }, []);
 
   /** Gerçek Sentez API'sine istek atar (sohbet: SSE akışı, görsel: images/generations). */
@@ -156,6 +215,10 @@ export function useChat(opts: {
       // Araçlar (web, dosya, sandbox, GitHub…) ayrı bir mod değil: görsel dışındaki her sohbette model için hazırdır.
       const doAgent = !isImage;
       const doSearch = wantWeb && !isImage;
+      // Seçili altyapı: uç nokta ve Sentez adı → gerçek model kimliği (NIM modunda).
+      const base = apiBase(settings);
+      const realModel = realModelId(settings.apiProvider, modelId);
+      const sendEffort = settings.apiProvider !== "nvidia";
       const query = [...history].reverse().find((m) => m.role === "user")?.content ?? "";
       const msgId = uid();
       const msg: Message = {
@@ -170,7 +233,7 @@ export function useChat(opts: {
       setConvs((prev) =>
         prev.map((c) => (c.id === convId ? { ...c, messages: [...c.messages, msg], updatedAt: Date.now() } : c)),
       );
-      setStreaming({ convId, msgId });
+      setStreams((p) => ({ ...p, [convId]: msgId }));
 
       const ctrl = new AbortController();
       let rText = "";
@@ -202,14 +265,19 @@ export function useChat(opts: {
           });
           onDone?.(msgId, content);
         }
-        setStreaming((s) => (s && s.msgId === msgId ? null : s));
-        if (cancelRef.current === cancel) cancelRef.current = null;
+        setStreams((prev) => {
+          if (prev[convId] !== msgId) return prev;
+          const next = { ...prev };
+          delete next[convId];
+          return next;
+        });
+        if (cancelRefs.current.get(convId) === cancel) cancelRefs.current.delete(convId);
       };
       const cancel = () => {
         ctrl.abort();
         end({ status: "stopped" });
       };
-      cancelRef.current = cancel;
+      cancelRefs.current.set(convId, cancel);
 
       const fail = (e: unknown) => {
         if (ctrl.signal.aborted) return;
@@ -218,7 +286,7 @@ export function useChat(opts: {
       };
 
       if (isImage) {
-        generateImage({ key, model: modelId, prompt: query, signal: ctrl.signal })
+        generateImage({ key, model: realModel, prompt: query, signal: ctrl.signal, base })
           .then((image) => end({ status: "done", image }))
           .catch(fail);
         return;
@@ -255,16 +323,19 @@ export function useChat(opts: {
           };
           const text = await runAgent({
             key,
-            model: modelId,
+            model: realModel,
             messages,
             abuseStrikes: abuseStrikes(history),
             effort,
             thinks: modelThinks(modelId),
+            base,
+            sendEffort,
             signal: ctrl.signal,
             settings,
             attachments: atts,
+            // Ajan, geçerli turun düşünce sürecini TAM olarak bildirir → değiştirme semantiği.
             onReasoning: (t) => {
-              rText += t;
+              rText = t;
               schedule();
             },
             onText: (t) => {
@@ -279,11 +350,12 @@ export function useChat(opts: {
             },
           });
           cText = text;
-          // Model aracı çağırmasa bile: ısrarlı küfürde (3+) ya da "sonlandırıyorum" deyip 2+ küfür varsa kilidi koddan uygula.
+          // Model end_conversation aracı çağırmasa bile kilidi koddan uygula:
+          //  1) ısrarlı küfür/hakaret (3+),  2) yanıtın sonunda net vedalaşma ("seninle konuşmayacağım" vb.).
           if (!endReason && !ctrl.signal.aborted) {
             const strikes = abuseStrikes(history);
-            const claimsEnd = /sonland[ıi]r[ıi]yorum|sohbeti (bitir|kapat)|konuşmayı (bitir|kapat)/i.test(cText);
-            if (strikes >= 3 || (strikes >= 2 && claimsEnd)) applyEnd("Tekrarlanan küfür ve hakaret");
+            if (strikes >= 3) applyEnd("Tekrarlanan küfür ve hakaret");
+            else if (END_CLAIM_RE.test(cText.slice(-400))) applyEnd("Model sohbeti sonlandırdı");
           }
           const ok = !!(cText || rText || endReason);
           end({ status: ok ? "done" : "error", ...(ok ? {} : { error: "unknown" }), ...(endReason ? { endsChat: { reason: endReason } } : {}) });
@@ -291,10 +363,12 @@ export function useChat(opts: {
         }
         await streamChat({
           key,
-          model: modelId,
+          model: realModel,
           messages,
           effort,
           thinks: modelThinks(modelId),
+          base,
+          sendEffort,
           signal: ctrl.signal,
           onReasoning: (t) => {
             rText += t;
@@ -318,7 +392,7 @@ export function useChat(opts: {
       if (endedIds()[convId]) return;
       // Ağır küfür 3. kez tekrarlandıysa modele hiç sormadan sohbeti kapat.
       if (abuseStrikes(history) >= 3) {
-        cancelRef.current?.();
+        cancelRefs.current.get(convId)?.();
         const reason = "Tekrarlanan küfür ve hakaret";
         const e = { reason, at: Date.now() };
         lockConv(convId, e);
@@ -335,7 +409,7 @@ export function useChat(opts: {
         );
         return;
       }
-      cancelRef.current?.();
+      cancelRefs.current.get(convId)?.();
       const { modelId, isImage, settings, effort } = optsRef.current;
       const key = resolveApiKey(settings);
       if (key) {
@@ -367,7 +441,7 @@ export function useChat(opts: {
           c.id === convId ? { ...c, messages: [...c.messages, msg], updatedAt: Date.now() } : c,
         ),
       );
-      setStreaming({ convId, msgId });
+      setStreams((p) => ({ ...p, [convId]: msgId }));
 
       const factor = isImage ? 0.6 : SPEED[settings.speed];
       const rTokens = reply.reasoning?.match(/\S+\s*|\s+/g) ?? [];
@@ -398,12 +472,17 @@ export function useChat(opts: {
           });
           optsRef.current.onDone?.(msgId, cText);
         }
-        setStreaming((s) => (s && s.msgId === msgId ? null : s));
-        if (cancelRef.current === cancel) cancelRef.current = null;
+        setStreams((prev) => {
+          if (prev[convId] !== msgId) return prev;
+          const next = { ...prev };
+          delete next[convId];
+          return next;
+        });
+        if (cancelRefs.current.get(convId) === cancel) cancelRefs.current.delete(convId);
       };
 
       const cancel = () => finish("stopped");
-      cancelRef.current = cancel;
+      cancelRefs.current.set(convId, cancel);
 
       const tick = () => {
         if (finished) return;
@@ -440,7 +519,6 @@ export function useChat(opts: {
       const content = text.trim();
       if (!content && attachments.length === 0) return;
       if (isEnded(activeId, convs.find((c) => c.id === activeId))) return;
-      cancelRef.current?.();
       const userMsg: Message = {
         id: uid(),
         role: "user",
@@ -451,6 +529,8 @@ export function useChat(opts: {
       };
       const now = Date.now();
       let convId = activeId && convs.some((c) => c.id === activeId) ? activeId : null;
+      // Yalnızca bu sohbetin yanıtı durdurulur; diğer sohbetlerdeki yanıtlar arka planda sürer.
+      if (convId) cancelRefs.current.get(convId)?.();
       if (!convId) {
         convId = uid();
         const title = makeTitle(content || attachments[0]?.name || "") ?? UNTITLED;
@@ -496,8 +576,8 @@ export function useChat(opts: {
       let u = idx - 1;
       while (u >= 0 && active.messages[u].role !== "user") u--;
       if (u < 0) return;
-      cancelRef.current?.();
       const convId = active.id;
+      cancelRefs.current.get(convId)?.();
       setConvs((prev) => prev.map((c) => (c.id === convId ? forkAt(c, u + 1) : c)));
       runAssistant(convId, active.messages.slice(0, u + 1));
     },
@@ -512,8 +592,8 @@ export function useChat(opts: {
       if (idx < 0) return;
       const content = text.trim();
       if (!content) return;
-      cancelRef.current?.();
       const convId = active.id;
+      cancelRefs.current.get(convId)?.();
       const original = active.messages[idx];
       const edited: Message = { ...original, id: uid(), content, createdAt: Date.now() };
       setConvs((prev) =>
@@ -536,22 +616,28 @@ export function useChat(opts: {
   const deleteMessage = useCallback(
     (msgId: string) => {
       if (!active || isEnded(active.id, active)) return;
-      if (streaming?.msgId === msgId) cancelRef.current?.();
       const convId = active.id;
+      if (streams[convId] === msgId) cancelRefs.current.get(convId)?.();
       setConvs((prev) =>
         prev.map((c) => (c.id === convId ? { ...c, messages: c.messages.filter((m) => m.id !== msgId) } : c)),
       );
     },
-    [active, streaming],
+    [active, streams],
   );
 
   const deleteConversation = useCallback(
     (id: string) => {
-      if (streaming?.convId === id) cancelRef.current?.();
+      cancelRefs.current.get(id)?.();
+      lockMem.delete(id);
+      const locks = endedIds();
+      if (locks[id]) {
+        delete locks[id];
+        saveJSON(ENDED_KEY, locks);
+      }
       setConvs((prev) => prev.filter((c) => c.id !== id));
       setActiveId((cur) => (cur === id ? null : cur));
     },
-    [streaming],
+    [],
   );
 
   const renameConversation = useCallback((id: string, title: string) => {
@@ -561,7 +647,10 @@ export function useChat(opts: {
   }, []);
 
   const clearAll = useCallback(() => {
-    cancelRef.current?.();
+    for (const fn of cancelRefs.current.values()) fn();
+    cancelRefs.current.clear();
+    lockMem.clear();
+    saveJSON(ENDED_KEY, {});
     setConvs([]);
     setActiveId(null);
   }, []);
@@ -592,7 +681,7 @@ export function useChat(opts: {
   const switchBranch = useCallback(
     (key: string, target: number) => {
       if (!activeId || isEnded(activeId, convs.find((c) => c.id === activeId))) return;
-      cancelRef.current?.();
+      cancelRefs.current.get(activeId)?.();
       setConvs((prev) =>
         prev.map((c) => {
           if (c.id !== activeId) return c;
@@ -624,7 +713,7 @@ export function useChat(opts: {
     active,
     activeId: active?.id ?? null,
     pendingFolderId: active ? null : pendingFolderId,
-    streaming,
+    streams,
     send,
     stop,
     newChat,

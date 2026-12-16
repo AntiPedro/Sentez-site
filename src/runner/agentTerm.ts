@@ -9,6 +9,7 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import type { BridgeRequest } from "../lib/sandboxBridge";
+import { clearSnapshot, loadSnapshot, saveSnapshot, type Snapshot } from "../lib/wsSnapshot";
 
 const ROOT = "/workspace";
 const MAX_OUT = 20_000; // modele dönen çıktı sınırı (baş + son)
@@ -82,6 +83,7 @@ async function boot() {
     phaseMsg = "Hazır";
     setStatus(`Hazır · bash${pythonOk ? " + python" : ""} · ağ: ${wispUrl ? "Wisp" : "kapalı"} · ajan bekleniyor`, "ok");
     say(`${C.green}✔ Sandbox hazır${C.off} ${C.dim}(/workspace, oturum boyunca kalıcı; bu sekmeyi kapatma)${C.off}`);
+    await restoreSnapshot().catch(() => {});
   } catch (e) {
     phase = "error";
     phaseMsg = e instanceof Error ? e.message : String(e);
@@ -91,10 +93,20 @@ async function boot() {
 }
 
 $("restart").onclick = () => {
-  if (!confirm("Sandbox yeniden kurulacak ve /workspace içindeki her şey silinecek. Devam?")) return;
+  if (!confirm("Sandbox yeniden kurulacak ve /workspace içindeki her şey silinecek (kayıtlı anlık görüntü dahil). Devam?")) return;
+  void clearSnapshot();
   term.reset();
   booting = boot();
 };
+
+// Sayfa kapanırken bekleyen görüntüyü son ana kadar yazmayı dene (best-effort).
+addEventListener("pagehide", () => {
+  if (!snapTimer) return;
+  clearTimeout(snapTimer);
+  snapTimer = null;
+  snapDirty = false;
+  void snapshotNow();
+});
 
 /* ───────────── Yardımcılar ───────────── */
 
@@ -140,6 +152,82 @@ async function filesUnder(dir: string, acc: string[] = []): Promise<string[]> {
     else acc.push(p);
   }
   return acc;
+}
+
+/* ───────────── Workspace kalıcılığı (IndexedDB anlık görüntüsü) ─────────────
+ * Sandbox'ın dosya sistemi bellek içidir; sayfa/sekme yenilenince sıfırlanır.
+ * Her değişiklikten sonra /workspace IndexedDB'ye yazılır, açılışta boş workspace'e geri yüklenir. */
+
+const SNAP_MAX_FILES = 800;
+const SNAP_MAX_BYTES = 60 * 1024 * 1024;
+let snapDirty = false;
+let snapTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** node_modules/.git hariç, sınırlı sayıda dosya listeler. */
+async function snapFiles(dir: string, acc: string[]): Promise<void> {
+  if (acc.length >= SNAP_MAX_FILES) return;
+  const sb = needSandbox();
+  for (const e of await sb.fs.readDir(dir)) {
+    if (acc.length >= SNAP_MAX_FILES) return;
+    const p = `${dir}/${e.name}`;
+    if (e.kind === "directory") {
+      if (!/^(node_modules|\.git)$/.test(e.name)) await snapFiles(p, acc);
+    } else acc.push(p);
+  }
+}
+
+async function buildSnapshot(): Promise<Snapshot> {
+  const list: string[] = [];
+  await snapFiles(ROOT, list);
+  const sb = needSandbox();
+  const files: Snapshot["files"] = [];
+  let total = 0;
+  for (const p of list) {
+    const bytes = await sb.fs.readFile(p);
+    total += bytes.length;
+    if (total > SNAP_MAX_BYTES) break;
+    files.push({ path: rel(p), data: bytes });
+  }
+  return { t: Date.now(), files };
+}
+
+async function snapshotNow() {
+  try {
+    const snap = await buildSnapshot();
+    await saveSnapshot(snap);
+    const mb = (snap.files.reduce((n, f) => n + f.data.length, 0) / 1048576).toFixed(1);
+    say(`${C.dim}💾 workspace kaydedildi: ${snap.files.length} dosya, ${mb} MB (sayfa yenilenince geri yüklenir)${C.off}`);
+  } catch (e) {
+    say(`${C.yellow}⚠ workspace kaydedilemedi: ${e instanceof Error ? e.message : e}${C.off}`);
+  }
+}
+
+/** Değiştirilebilir işlemlerden sonra çağrılır; 600 ms'de bir toplanmış görüntüyü yazar. */
+function markDirty() {
+  snapDirty = true;
+  if (snapTimer) clearTimeout(snapTimer);
+  snapTimer = setTimeout(() => {
+    snapTimer = null;
+    if (!snapDirty) return;
+    snapDirty = false;
+    void snapshotNow();
+  }, 600);
+}
+
+/** Açılışta: önceki oturumun görüntüsü, workspace boşsa geri yüklenir. */
+async function restoreSnapshot() {
+  const snap = await loadSnapshot();
+  if (!snap || !snap.files.length) return;
+  const existing = await filesUnder(ROOT).catch(() => [] as string[]);
+  if (existing.length) return; // workspace dolu: karıştırma
+  const sb = needSandbox();
+  for (const f of snap.files) {
+    const p = abs(f.path);
+    await sb.fs.mkdir(dirOf(p), { recursive: true }).catch(() => {});
+    await sb.fs.writeFile(p, f.data);
+  }
+  say(`${C.green}↩ önceki oturumdan ${snap.files.length} dosya geri yüklendi${C.off}`);
+  say(`${C.dim}   (anlık görüntü: ${new Date(snap.t).toLocaleString("tr-TR")})${C.off}`);
 }
 
 /* ───────────── İşlemler ───────────── */
@@ -203,12 +291,18 @@ async function handle(req: BridgeRequest): Promise<Record<string, unknown>> {
     case "exec": {
       await booting;
       const t = Math.min(Math.max(Number(req.timeout) || 60, 1), 600);
-      return await exec(String(req.command ?? ""), t);
+      const r = await exec(String(req.command ?? ""), t);
+      markDirty(); // komut dosya sistemi değiştirmiş olabilir
+      return r;
     }
     case "write":
       await booting;
       showCmd(`cat > ${(req.files ?? []).map((f) => rel(abs(f.path))).join(" ").slice(0, 160)}`);
-      return { written: await writeFiles(req.files ?? []) };
+      {
+        const written = await writeFiles(req.files ?? []);
+        markDirty(); // yazım bitince görüntü al (debounce toplayır)
+        return { written };
+      }
     case "read": {
       await booting;
       const sb = needSandbox();
@@ -233,6 +327,7 @@ async function handle(req: BridgeRequest): Promise<Record<string, unknown>> {
       showCmd(`rm -rf ${rel(p)}`);
       await needSandbox().fs.remove(p, { recursive: true });
       say(`${C.dim}🗑 silindi: ${rel(p)}${C.off}`);
+      markDirty();
       return {};
     }
     case "import": {
@@ -247,11 +342,14 @@ async function handle(req: BridgeRequest): Promise<Record<string, unknown>> {
         for (const f of list) files.push({ path: `${base}/${f.name}`, data: await f.async("uint8array") });
         const n = (await writeFiles(files)).length;
         say(`${C.green}↳ ${n} dosya açıldı${C.off}`);
+        markDirty();
         return { written: n };
       }
       showCmd(`cp ${(req.files ?? []).map((f) => f.path).join(" ").slice(0, 120)} ${base}/`);
       const files = (req.files ?? []).map((f) => ({ ...f, path: `${base}/${f.path}` }));
-      return { written: (await writeFiles(files)).length };
+      const n2 = (await writeFiles(files)).length;
+      markDirty();
+      return { written: n2 };
     }
     case "export": {
       await booting;

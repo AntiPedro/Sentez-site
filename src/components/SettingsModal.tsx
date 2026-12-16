@@ -23,7 +23,7 @@ import {
   X,
 } from "lucide-react";
 import type { Conversation, Settings, ThemeMode } from "../types";
-import { API_BASE, keySource, resolveApiKey, testApiKey } from "../lib/api";
+import { NIM_BASE, apiBase, keySource, resolveApiKey, testApiKey } from "../lib/api";
 import { ERRORS } from "../lib/errors";
 import { isImageModel, prettyName } from "../lib/models";
 import { copyText, downloadFile, formatSize } from "../lib/utils";
@@ -358,20 +358,24 @@ function ApiTab({
   const [copied, setCopied] = useState(false);
   const [test, setTest] = useState<{ state: "idle" | "loading" | "ok" | "error"; msg?: string }>({ state: "idle" });
 
+  const nim = settings.apiProvider === "nvidia";
+  const base = apiBase(settings);
+  const keyField = nim ? "nimKey" : "apiKey";
   const src = keySource(settings);
   const key = resolveApiKey(settings);
 
-  useEffect(() => setTest({ state: "idle" }), [key]);
+  useEffect(() => setTest({ state: "idle" }), [key, settings.apiProvider]);
 
   const runTest = async () => {
     setTest({ state: "loading" });
-    const r = await testApiKey(key);
+    // NIM'de küçük bir test modeli kullanılır ("sentez-snap-1" orada yok).
+    const r = await testApiKey(key, base, nim ? "nvidia/nemotron-3.5-bolt-e4b" : undefined);
     if (r.ok) setTest({ state: "ok" });
     else setTest({ state: "error", msg: ERRORS[r.code].title });
   };
 
   const copyBase = async () => {
-    if (await copyText(API_BASE)) {
+    if (await copyText(nim ? NIM_BASE : base)) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1400);
     }
@@ -381,26 +385,43 @@ function ApiTab({
 
   return (
     <>
-      <Section title="Bağlantı">
+      <Section title="Bağlantı" desc="Modeller seçili altyapıda çalışır.">
+        <Row title="Altyapı" desc="NVIDIA NIM: build.nvidia.com'dan ücretsiz anahtar al; Sentez API: kendi sunucun.">
+          <Segmented
+            value={settings.apiProvider}
+            onChange={(v) => set("apiProvider", v)}
+            options={[
+              { value: "nvidia", label: "NVIDIA NIM" },
+              { value: "sentez", label: "Sentez API" },
+            ]}
+          />
+        </Row>
         <Row title="Durum" desc={key ? srcLabel + " kullanılıyor." : "Anahtar yok. Sohbetler demo (sahte) yanıtlarla çalışır."}>
           <StatusPill tone={key ? "ok" : "off"}>{key ? "Canlı mod" : "Demo modu"}</StatusPill>
         </Row>
-        <Row title="Uç nokta" desc="OpenAI uyumlu Sentez API adresi.">
+        <Row title="Uç nokta" desc={nim ? "NVIDIA NIM (OpenAI uyumlu). Tarayıcı CORS engeline takılmasın diye istekler kendi sunucun üzerinden proxy'lenir." : "OpenAI uyumlu Sentez API adresi."}>
           <button onClick={copyBase} className={cn(btnCls, "max-w-full font-mono text-xs")} title="Kopyala">
-            <span className="truncate">{API_BASE.replace("https://", "")}</span>
+            <span className="truncate">{(nim ? NIM_BASE : base).replace("https://", "")}</span>
             {copied ? <Check size={14} className="shrink-0" /> : <Copy size={14} className="shrink-0" />}
           </button>
         </Row>
       </Section>
 
-      <Section title="API anahtarı" desc="Anahtar yalnızca bu tarayıcıda saklanır ve sadece Sentez API'ye gönderilir.">
+      <Section
+        title="API anahtarı"
+        desc={
+          nim
+            ? "NVIDIA NIM anahtarı yalnızca bu tarayıcıda saklanır ve sadece integrate.api.nvidia.com'a gönderilir."
+            : "Anahtar yalnızca bu tarayıcıda saklanır ve sadece Sentez API'ye gönderilir."
+        }
+      >
         <div className="space-y-3 py-4">
           <div className="relative">
             <input
               type={show ? "text" : "password"}
-              value={settings.apiKey}
-              onChange={(e) => set("apiKey", e.target.value.trim())}
-              placeholder="Anahtarını buraya yapıştır"
+              value={settings[keyField]}
+              onChange={(e) => set(keyField, e.target.value.trim())}
+              placeholder={nim ? "NVIDIA anahtarını yapıştır (nvapi-…)" : "Anahtarını buraya yapıştır"}
               autoComplete="off"
               spellCheck={false}
               className={cn(inputCls, "pr-11 font-mono")}
@@ -413,13 +434,23 @@ function ApiTab({
               {show ? <EyeOff size={16} /> : <Eye size={16} />}
             </button>
           </div>
+          {nim && (
+            <a
+              href="https://build.nvidia.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-block text-[13px] text-muted underline underline-offset-2 hover:text-fg"
+            >
+              Ücretsiz NVIDIA NIM anahtarı al → build.nvidia.com
+            </a>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <button onClick={runTest} disabled={!key || test.state === "loading"} className={btnCls}>
               {test.state === "loading" ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
               Anahtarı doğrula
             </button>
-            {settings.apiKey && (
-              <button onClick={() => set("apiKey", "")} className={btnCls}>
+            {settings[keyField] && (
+              <button onClick={() => set(keyField, "")} className={btnCls}>
                 <Trash2 size={14} /> Anahtarı sil
               </button>
             )}
@@ -468,8 +499,14 @@ function ApiTab({
 
       <Section title="Modeller">
         <Row
-          title={status === "ok" ? `${models.length} model kullanılabilir` : status === "error" ? "Model listesi alınamadı" : "Modeller yükleniyor…"}
-          desc={status === "error" ? "Yerel liste gösteriliyor." : "Liste Sentez API'den canlı çekilir."}
+          title={nim ? `${models.length} model kullanılabilir` : status === "ok" ? `${models.length} model kullanılabilir` : status === "error" ? "Model listesi alınamadı" : "Modeller yükleniyor…"}
+          desc={
+            nim
+              ? "Sentez adlı modeller NVIDIA NIM altyapısında çalışır; görsel üretimi (Foto) NIM'de bulunmaz."
+              : status === "error"
+                ? "Yerel liste gösteriliyor."
+                : "Liste Sentez API'den canlı çekilir."
+          }
         >
           <button onClick={onRefresh} className={btnCls} disabled={status === "loading"}>
             <RefreshCw size={14} className={cn(status === "loading" && "animate-spin")} /> Yenile

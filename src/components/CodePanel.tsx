@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Code2, Copy, Download, ExternalLink, Eye, FolderArchive, Loader2, Monitor, Play, RefreshCw, Smartphone, Tablet, Terminal, X } from "lucide-react";
+import { Check, Code2, Copy, Download, ExternalLink, Eye, FolderArchive, FolderOpen, Loader2, Monitor, Play, RefreshCw, Smartphone, Tablet, Terminal, X } from "lucide-react";
 import { buildPreviewDoc, canPreview, downloadText, downloadZip, runLangOf, runnableFiles, type CodeFile } from "../lib/codeBlocks";
+import { canEmbedRunner } from "../lib/sandboxBridge";
 import { copyText } from "../lib/utils";
+import { FilesPanel } from "./FilesPanel";
 import { HighlightedCode } from "./Markdown";
 import { cn } from "../utils/cn";
 
@@ -28,17 +30,19 @@ export function CodePanel({ files, fileIndex, onFile, streaming, onClose }: Prop
   const previewable = canPreview(files);
   const startFile = files[Math.min(fileIndex, files.length - 1)];
   const startOnPreview = !!startFile && (startFile.lang === "html" || startFile.lang === "svg" || /^\s*(<!doctype html|<html[\s>])/i.test(startFile.code));
-  const [tab, setTab] = useState<"preview" | "code" | "run">(streaming || !previewable || !startOnPreview ? "code" : "preview");
+  const [tab, setTab] = useState<"preview" | "code" | "run" | "files">(streaming || !previewable || !startOnPreview ? "code" : "preview");
   const [device, setDevice] = useState<Device>("desktop");
   const [wrap, setWrap] = useState(false);
   const [copied, setCopied] = useState(false);
   const [reload, setReload] = useState(0);
   const prevStreaming = useRef(streaming);
 
-  // ---- Çalıştır sekmesi (Wasmer sandbox'ı, ayrı sekmede: /runner.html) ----
+  // ---- Çalıştır sekmesi (Wasmer sandbox'ı, panel içinde iframe: /runner.html) ----
   const runnable = useMemo(() => runnableFiles(files), [files]);
   const [entryPath, setEntryPath] = useState<string | null>(null);
   const [runError, setRunError] = useState("");
+  /** Aktif çalıştırma işi; iframe ana sayfada gömülü kalır (sekme değişse bile süreç durmaz). */
+  const [runJob, setRunJob] = useState<{ id: string; path: string } | null>(null);
 
   const startRun = (path: string) => {
     const target = files.find((f) => f.path === path);
@@ -52,15 +56,24 @@ export function CodePanel({ files, fileIndex, onFile, streaming, onClose }: Prop
       return;
     }
     setRunError("");
-    window.open(`/runner.html?id=${id}`, "_blank");
+    if (canEmbedRunner()) {
+      // Sayfa yalıtımlı (Chrome/Edge/Firefox): çalıştırıcı panelin içinde açılır.
+      setRunJob({ id, path: target.path });
+      setTab("run");
+    } else {
+      // Yalıtım yok (eski Safari vb.): eski yol, yeni sekme.
+      window.open(`/runner.html?id=${id}`, "_blank");
+    }
   };
 
-  // Yazma bitince önizlemeye geç, yeniden yazılırsa koda dön
+  // Yazma bitince önizlemeye geç, yeniden yazılırsa koda dön (Dosyalar sekmesinde kullanıcıyı gezdirme)
   useEffect(() => {
-    if (prevStreaming.current && !streaming && previewable) setTab("preview");
-    if (!prevStreaming.current && streaming) setTab("code");
+    if (tab !== "files") {
+      if (prevStreaming.current && !streaming && previewable) setTab("preview");
+      if (!prevStreaming.current && streaming) setTab("code");
+    }
     prevStreaming.current = streaming;
-  }, [streaming, previewable]);
+  }, [streaming, previewable, tab]);
 
   useEffect(() => {
     if (!previewable && tab === "preview") setTab("code");
@@ -84,6 +97,27 @@ export function CodePanel({ files, fileIndex, onFile, streaming, onClose }: Prop
     if (streaming && tab === "code") codeRef.current?.scrollTo({ top: codeRef.current.scrollHeight });
   }, [file?.code, streaming, tab]);
 
+  // Dosya yok (kodsuz sohbet): panel "Dosyalar" modunda açılır — sandbox tarayıcı her sohbette kullanılabilir.
+  if (!files.length) {
+    return (
+      <div className="flex h-full min-h-0 w-full flex-col bg-bg">
+        <div className="flex h-14 shrink-0 items-center gap-2 border-b border-line px-3">
+          <div className="flex rounded-xl bg-surface p-0.5 ring-1 ring-line">
+            <span className="flex items-center gap-1.5 rounded-[10px] bg-bg px-3 py-1.5 text-sm font-medium shadow-sm">
+              <FolderOpen size={14} />
+              Dosyalar
+            </span>
+          </div>
+          <div className="ml-auto flex items-center gap-0.5">
+            <button onClick={onClose} title="Paneli kapat" aria-label="Paneli kapat" className={iconBtn}>
+              <X size={17} />
+            </button>
+          </div>
+        </div>
+        <FilesPanel />
+      </div>
+    );
+  }
   if (!file) return null;
   const width = DEVICES.find((d) => d.id === device)!.width;
 
@@ -139,6 +173,16 @@ export function CodePanel({ files, fileIndex, onFile, streaming, onClose }: Prop
               Çalıştır
             </button>
           )}
+          <button
+            onClick={() => setTab("files")}
+            className={cn(
+              "flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-sm transition-colors",
+              tab === "files" ? "bg-bg font-medium shadow-sm" : "text-muted hover:text-fg",
+            )}
+          >
+            <FolderOpen size={14} />
+            Dosyalar
+          </button>
         </div>
         {streaming && (
           <span className="flex items-center gap-1.5 text-xs text-muted">
@@ -170,7 +214,7 @@ export function CodePanel({ files, fileIndex, onFile, streaming, onClose }: Prop
                 <ExternalLink size={15} />
               </button>
             </>
-          ) : (
+          ) : tab !== "files" ? (
             <button
               onClick={async () => {
                 if (await copyText(file.code)) {
@@ -184,17 +228,17 @@ export function CodePanel({ files, fileIndex, onFile, streaming, onClose }: Prop
             >
               {copied ? <Check size={15} /> : <Copy size={15} />}
             </button>
-          )}
+          ) : null}
           {files.length > 1 && (
             <button onClick={() => void downloadZip(files)} title="Tüm dosyaları ZIP indir" aria-label="ZIP indir" className={iconBtn}>
               <FolderArchive size={15} />
             </button>
           )}
-          {fileRunnable && (
+          {fileRunnable && tab !== "files" && (
             <button
               onClick={() => startRun(file.path)}
               disabled={streaming}
-              title="Wasmer sandbox'ında çalıştır (yeni sekme)"
+              title="Wasmer sandbox'ında çalıştır"
               aria-label="Çalıştır"
               className="mr-1 flex h-8 items-center gap-1.5 rounded-lg bg-fg px-2.5 text-sm font-medium text-bg transition-colors hover:opacity-90 disabled:opacity-40"
             >
@@ -202,16 +246,18 @@ export function CodePanel({ files, fileIndex, onFile, streaming, onClose }: Prop
               <span className="max-sm:hidden">Çalıştır</span>
             </button>
           )}
-          <button onClick={download} title="İndir" aria-label="İndir" className={iconBtn}>
-            <Download size={15} />
-          </button>
+          {tab !== "files" && (
+            <button onClick={download} title="İndir" aria-label="İndir" className={iconBtn}>
+              <Download size={15} />
+            </button>
+          )}
           <button onClick={onClose} title="Paneli kapat" aria-label="Paneli kapat" className={iconBtn}>
             <X size={17} />
           </button>
         </div>
       </div>
 
-      {(tab === "code" || (files.length > 1 && tab !== "run")) && (
+      {(tab === "code" || (files.length > 1 && tab !== "run" && tab !== "files")) && (
         <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-line px-3 py-2 [&::-webkit-scrollbar]:hidden">
           {files.map((f, i) => (
             <button
@@ -239,12 +285,11 @@ export function CodePanel({ files, fileIndex, onFile, streaming, onClose }: Prop
         </div>
       )}
 
-      {tab === "run" ? (
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto bg-side p-4">
-          <div className="text-sm text-muted">
-            Kod, tarayıcıda <b className="text-fg">Wasmer</b> sandbox'ında (WebAssembly / WASIX) çalışır. Çıktı ve girdi (stdin) yeni sekmede açılır.
-          </div>
-          <div className="flex flex-wrap gap-1.5">
+      {tab === "files" ? (
+        <FilesPanel />
+      ) : tab === "run" ? (
+        <div className={cn("flex flex-col gap-2 bg-side p-3", runJob ? "shrink-0" : "min-h-0 flex-1")}>
+          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
             {runnable.map(({ file: f, lang }) => (
               <button
                 key={f.path}
@@ -257,18 +302,33 @@ export function CodePanel({ files, fileIndex, onFile, streaming, onClose }: Prop
                 {f.path} <span className="text-muted">· {lang}</span>
               </button>
             ))}
+            <div className="ml-auto flex items-center gap-1">
+              <button
+                onClick={() => entry && startRun(entry.file.path)}
+                disabled={!entry}
+                className="flex items-center gap-1.5 rounded-lg bg-ink px-2.5 py-1 text-xs font-medium text-ink-fg transition-opacity hover:opacity-85 disabled:opacity-50"
+              >
+                <Play size={12} />
+                {entry ? `${entry.file.path} dosyasını çalıştır` : "Çalıştır"}
+              </button>
+              {runJob && (
+                <button
+                  onClick={() => window.open(`/runner.html?id=${runJob.id}`, "_blank", "noopener")}
+                  title="Yeni sekmede aç"
+                  aria-label="Yeni sekmede aç"
+                  className={iconBtn}
+                >
+                  <ExternalLink size={14} />
+                </button>
+              )}
+            </div>
           </div>
-          <div>
-            <button
-              onClick={() => entry && startRun(entry.file.path)}
-              disabled={!entry}
-              className="flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-xs font-medium text-ink-fg transition-opacity hover:opacity-85 disabled:opacity-50"
-            >
-              <Play size={13} />
-              {entry ? `${entry.file.path} dosyasını çalıştır` : "Çalıştır"}
-            </button>
-          </div>
-          {runError && <div className="text-xs text-red-500">{runError}</div>}
+          {runError && <div className="shrink-0 text-xs text-red-500">{runError}</div>}
+          {!runJob && (
+            <div className="flex flex-1 items-center justify-center px-6 text-center text-sm text-muted">
+              Kod, tarayıcıda <b className="text-fg">Wasmer</b> sandbox'ında (WebAssembly / WASIX) çalışır; çıktı ve girdi (stdin) burada, panel içinde açılır.
+            </div>
+          )}
         </div>
       ) : tab === "preview" ? (
         <div className="min-h-0 flex-1 overflow-auto bg-surface p-0 md:p-3">
@@ -290,6 +350,16 @@ export function CodePanel({ files, fileIndex, onFile, streaming, onClose }: Prop
         <div ref={codeRef} className="min-h-0 flex-1 overflow-auto bg-side">
           <HighlightedCode code={file.code} lang={file.lang} wrap={wrap} />
         </div>
+      )}
+
+      {/* Çalıştırıcı: iş başladığında canlı kalır; Kod/Önizleme sekmesine geçilse bile süreç durmaz. */}
+      {runJob && (
+        <iframe
+          key={runJob.id}
+          src={`/runner.html?id=${runJob.id}`}
+          title="Sentez · Wasmer çalıştırıcı"
+          className={cn("min-h-0 w-full flex-1 border-0 bg-[#0d0d0d]", tab !== "run" && "hidden")}
+        />
       )}
 
       {tab === "code" && (

@@ -1,9 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, BookOpen, Code2, Image as ImageIcon, MessageCircle, PanelLeft, Settings as SettingsIcon, SquareCode } from "lucide-react";
+import { ArrowDown, BookOpen, Bug, Code2, Image as ImageIcon, MessageCircle, PanelLeft, PauseCircle, Settings as SettingsIcon, SquareCode } from "lucide-react";
 import type { Effort, Settings } from "./types";
 import { greeting, loadJSON, saveJSON } from "./lib/utils";
 import { useModels } from "./lib/useModels";
-import { useChat } from "./lib/useChat";
+import { isEnded, useChat } from "./lib/useChat";
 import { isImageModel, prettyName } from "./lib/models";
 import { HeaderActions } from "./components/HeaderActions";
 import { Sidebar } from "./components/Sidebar";
@@ -29,6 +29,8 @@ const DEFAULT_SETTINGS: Settings = {
   speed: "normal",
   reasoningOpen: false,
   apiKey: "",
+  apiProvider: "nvidia",
+  nimKey: "",
   systemPrompt: "",
   fontSize: "md",
   enterToSend: true,
@@ -71,7 +73,7 @@ export default function App() {
     setSettingsOpen(true);
   };
 
-  const { models, status, refresh } = useModels();
+  const { models, status, refresh } = useModels(settings.apiProvider);
 
   const modelId = useMemo(() => {
     if (models.some((m) => m.id === selected)) return selected;
@@ -97,6 +99,12 @@ export default function App() {
   const [shareOpen, setShareOpen] = useState(false);
   // Kod paneli
   const [panel, setPanel] = useState<{ msgId: string; file: number } | null>(null);
+  /** Panel her sohbette açık tutulur; kodsuz sohbetlerde "Dosyalar" sekmesiyle açılır. Kullanıcı tercihi saklanır. */
+  const [panelOn, setPanelOn] = useState<boolean>(() => {
+    const saved = loadJSON<boolean | null>("sentez:panelon", null);
+    // Mobilde panel tam ekran örtü olduğundan varsayılan kapalı; masaüstünde her sohbette açık.
+    return saved ?? window.matchMedia("(min-width: 768px)").matches;
+  });
   const [panelWidth, setPanelWidth] = useState<number>(() => loadJSON("sentez:panelw", 580));
   const dismissed = useRef(new Set<string>());
 
@@ -112,7 +120,9 @@ export default function App() {
       if (back) setSelected(back.id);
     }
   };
-  const { active, streaming } = chat;
+  const { active, streams } = chat;
+  /** Yalnızca aktif sohbetin yanıtı "yazılıyor" gösterir; diğer sohbetlerin yanıtları arka planda sürer. */
+  const activeStreaming = !!(active && streams[active.id]);
 
   // ── Kod paneli türevleri
   const panelMsg = panel ? active?.messages.find((m) => m.id === panel.msgId) : undefined;
@@ -126,9 +136,23 @@ export default function App() {
       if (p) dismissed.current.add(p.msgId);
       return null;
     });
+    setPanelOn(false);
+    saveJSON("sentez:panelon", false);
   }, []);
 
-  useEffect(() => setPanel(null), [chat.activeId]);
+  // Sohbet değişince panel açık kalır; kod bağı yeni sohbetin son kod mesajına taşınır, yoksa "Dosyalar" modunda kalır.
+  useEffect(() => {
+    setPanel(null);
+    if (!panelOn || !active) return;
+    for (let i = active.messages.length - 1; i >= 0; i--) {
+      const m = active.messages[i];
+      if (m.role === "assistant" && extractCodeBlocks(m.content).length) {
+        setPanel({ msgId: m.id, file: 0 });
+        break;
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chat.activeId]);
 
   // Kod yazılmaya başlayınca dosyayı sağ panelde otomatik aç
   useEffect(() => {
@@ -157,6 +181,20 @@ export default function App() {
     }
     return undefined;
   }, [active]);
+
+  /** Header düğmesi: paneli her sohbette aç/kapat; açılışta sohbette kod varsa son kod mesajına bağlanır. */
+  const togglePanel = useCallback(() => {
+    if (panelOpen || panelOn) {
+      closePanel();
+      return;
+    }
+    setPanelOn(true);
+    saveJSON("sentez:panelon", true);
+    if (lastCodeMsg) {
+      dismissed.current.delete(lastCodeMsg.id);
+      setPanel({ msgId: lastCodeMsg.id, file: 0 });
+    }
+  }, [panelOpen, panelOn, closePanel, lastCodeMsg]);
 
   const startResize = (e: React.PointerEvent) => {
     e.preventDefault();
@@ -248,8 +286,9 @@ export default function App() {
     setShowJump(!near);
   };
 
-  /** Yapay zeka sohbeti sonlandırdıysa yeni mesaj yazılamaz (önceki mesajı düzenleyince kalkar). */
-  const ended = !!active?.ended;
+  /** Yapay zeka sohbeti sonlandırdıysa yeni mesaj yazılamaz (önceki mesajı düzenleyince kalkar).
+   *  Kilit hem sohbet verisinde hem ayrı depolama anahtarında tutulur; bekçi console'dan silmeyi geri yazar. */
+  const ended = isEnded(chat.activeId, active);
   const handleSend = (text: string, atts: Parameters<typeof chat.send>[1]) => {
     if (ended) return;
     stickRef.current = true;
@@ -261,7 +300,7 @@ export default function App() {
       key={chat.activeId ?? "new"}
       onSend={handleSend}
       onStop={chat.stop}
-      streaming={!!streaming}
+      streaming={activeStreaming}
       isImage={isImage}
       models={models}
       selected={modelId}
@@ -281,6 +320,16 @@ export default function App() {
   const suggestions = isImage ? IMAGE_SUGGESTIONS : TEXT_SUGGESTIONS;
   const name = settings.userName.trim();
   const live = !!resolveApiKey(settings);
+
+  /** Hata bildir: ortam bilgisi önceden dolu GitHub issue formunu açar. */
+  const reportBug = () => {
+    const body = `**Ne oldu?**\n\n\n**Nasıl tekrar edilir?**\n1. \n\n**Ortam**\n- Tarayıcı: ${navigator.userAgent}\n- Zaman: ${new Date().toISOString()}\n`;
+    window.open(
+      `https://github.com/AntiPedro/Sentez-site/issues/new?title=${encodeURIComponent("Hata bildirimi")}&body=${encodeURIComponent(body)}`,
+      "_blank",
+      "noopener",
+    );
+  };
 
   return (
     <CodePanelContext.Provider value={codeCtx}>
@@ -355,18 +404,8 @@ export default function App() {
           <HeaderActions
             chat={active ?? undefined}
             onShare={active?.messages.length ? () => setShareOpen(true) : undefined}
-            codeOpen={panelOpen}
-            onCode={
-              lastCodeMsg || panelOpen
-                ? () => {
-                    if (panelOpen) closePanel();
-                    else if (lastCodeMsg) {
-                      dismissed.current.delete(lastCodeMsg.id);
-                      setPanel({ msgId: lastCodeMsg.id, file: 0 });
-                    }
-                  }
-                : undefined
-            }
+            codeOpen={panelOpen || panelOn}
+            onCode={togglePanel}
           />
           {!sidebarOpen && (
             <button
@@ -424,7 +463,7 @@ export default function App() {
                     <MessageItem
                       key={m.id}
                       message={m}
-                      busy={!!streaming}
+                      busy={activeStreaming}
                       locked={ended}
                       reasoningOpen={settings.reasoningOpen}
                       onEdit={chat.editAndResend}
@@ -457,14 +496,16 @@ export default function App() {
               </button>
               <div className="mx-auto w-full max-w-3xl">
                 {ended ? (
-                  <div className="animate-fade-up rounded-3xl border border-line bg-surface px-5 py-4 text-center">
+                  <div className="animate-fade-up flex flex-col items-center gap-2 rounded-3xl border border-line bg-surface px-5 py-5 text-center">
+                    <PauseCircle size={28} className="text-muted" aria-hidden />
                     <p className="text-sm font-medium">Bu sohbet sonlandırıldı</p>
-                    <p className="mx-auto mt-1 max-w-md text-[13px] leading-5 text-muted">
+                    <p className="mx-auto max-w-md text-[13px] leading-5 text-muted">
+                      {active?.ended?.reason ? <span className="text-fg">{active.ended.reason}. </span> : ""}
                       Bu sohbete yeni mesaj yazamazsın, mesajları düzenleyemez ya da yeniden üretemezsin. İstersen yeni bir sohbet başlatabilirsin.
                     </p>
                     <button
                       onClick={() => chat.newChat()}
-                      className="mt-3 inline-flex items-center justify-center rounded-xl bg-ink px-4 py-2 text-sm text-ink-fg transition-opacity hover:opacity-90"
+                      className="mt-1 inline-flex items-center justify-center rounded-xl bg-ink px-4 py-2 text-sm text-ink-fg transition-opacity hover:opacity-90"
                     >
                       Yeni sohbet
                     </button>
@@ -473,24 +514,32 @@ export default function App() {
                   composer
                 )}
               </div>
-              <p className="mt-2 text-center text-[11px] text-muted">
+              <p className="mt-2 flex flex-wrap items-center justify-center gap-x-1.5 text-center text-[11px] text-muted">
                 {live ? (
-                  "Sentez hata yapabilir. Önemli bilgileri kontrol et."
+                  <>
+                    Sentez hata yapabilir. Önemli bilgileri kontrol et.
+                    <span aria-hidden>·</span>
+                  </>
                 ) : (
                   <>
-                    Demo modu: sahte yanıtlar üretiliyor.{" "}
+                    Demo modu: sahte yanıtlar üretiliyor.
                     <button onClick={() => openSettings("api")} className="underline underline-offset-2 hover:text-fg">
                       API anahtarı ekle
                     </button>
+                    <span aria-hidden>·</span>
                   </>
                 )}
+                <button onClick={reportBug} className="inline-flex items-center gap-1 underline underline-offset-2 hover:text-fg">
+                  <Bug size={11} aria-hidden />
+                  Hata bildir
+                </button>
               </p>
             </div>
           </>
         )}
       </main>
 
-      {panelOpen && panel && (
+      {(panelOpen || panelOn) && (
         <>
           <div
             onPointerDown={startResize}
@@ -504,11 +553,11 @@ export default function App() {
             className="animate-fade-in fixed inset-0 z-50 bg-bg md:static md:z-auto md:w-[var(--pw)] md:min-w-[340px] md:max-w-[75vw] md:shrink-0"
           >
             <CodePanel
-              key={`${panel.msgId}:${panel.file}`}
-              files={panelFiles}
-              fileIndex={Math.min(panel.file, panelFiles.length - 1)}
-              onFile={(i) => setPanel({ msgId: panel.msgId, file: i })}
-              streaming={panelMsg?.status === "streaming" && hasOpenFence(panelContent)}
+              key={panelOpen && panel ? `${panel.msgId}:${panel.file}` : "files"}
+              files={panelOpen && panel ? panelFiles : []}
+              fileIndex={panel ? Math.min(panel.file, Math.max(panelFiles.length - 1, 0)) : 0}
+              onFile={panel ? (i) => setPanel({ msgId: panel.msgId, file: i }) : () => {}}
+              streaming={!!(panelOpen && panelMsg && panelMsg.status === "streaming" && hasOpenFence(panelContent))}
               onClose={closePanel}
             />
           </aside>

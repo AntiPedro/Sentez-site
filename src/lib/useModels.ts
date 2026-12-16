@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ApiModel } from "../types";
-import { FALLBACK_MODELS, fetchModels } from "./models";
+import { FALLBACK_MODELS, NIM_MODELS, fetchModels } from "./models";
 import { loadJSON, saveJSON } from "./utils";
 
 export type ModelsState = {
@@ -9,8 +9,11 @@ export type ModelsState = {
   refresh: () => void;
 };
 
-export function useModels(): ModelsState {
+/** NVIDIA NIM modunda model listesi sabit ve küre edilmiştir (canlı katalog çekilmez). */
+export function useModels(provider?: string): ModelsState {
+  const nim = provider === "nvidia";
   const [models, setModels] = useState<ApiModel[]>(() => {
+    if (provider === "nvidia") return NIM_MODELS;
     const cached = loadJSON<ApiModel[]>("sentez:models", []);
     return cached.length ? cached : FALLBACK_MODELS;
   });
@@ -18,6 +21,11 @@ export function useModels(): ModelsState {
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
+    if (nim) {
+      setModels(NIM_MODELS);
+      setStatus("ok");
+      return;
+    }
     const ctrl = new AbortController();
     setStatus("loading");
     fetchModels(ctrl.signal)
@@ -31,7 +39,7 @@ export function useModels(): ModelsState {
         setStatus("error");
       });
     return () => ctrl.abort();
-  }, [tick]);
+  }, [tick, nim, provider]);
 
   const refresh = useCallback(() => setTick((t) => t + 1), []);
 

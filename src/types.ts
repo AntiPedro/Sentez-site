@@ -11,7 +11,7 @@ export type Attachment = {
 };
 
 export type PlanItem = { text: string; done: boolean };
-export type AgentStep = { label: string; /** aracın adı (bash, files, zip…) */ tool?: string; status: "run" | "ok" | "err"; /** plan aracı: ilerleme listesi */ plan?: PlanItem[]; /** çalıştırılan komut/argümanlar (açılır ayrıntı) */ input?: string; /** aracın döndürdüğü çıktı (açılır ayrıntı) */ output?: string };
+export type AgentStep = { label: string; /** aracın adı (bash, files, zip…) */ tool?: string; status: "run" | "ok" | "err"; /** plan aracı: ilerleme listesi */ plan?: PlanItem[]; /** çalıştırılan komut/argümanlar (açılır ayrıntı) */ input?: string; /** aracın döndürdüğü çıktı (açılır ayrıntı) */ output?: string; /** bu adımı üreten düşünme süreci (tur bazlı) */ reasoning?: string; /** araç çağrılmadan önce yazılan kısa anons cümlesi */ note?: string };
 export type AgentFile = { name: string; url: string };
 
 export type Source = { title: string; url: string; snippet: string };
@@ -77,6 +77,10 @@ export type Settings = {
   reasoningOpen: boolean;
   /** Sentez API anahtarı (yalnızca bu tarayıcıda saklanır). Boşsa demo mod. */
   apiKey: string;
+  /** API altyapısı: "nvidia" = NVIDIA NIM (build.nvidia.com), "sentez" = Sentez API */
+  apiProvider: "nvidia" | "sentez";
+  /** NVIDIA NIM anahtarı (nvapi-…; yalnızca bu tarayıcıda saklanır) */
+  nimKey: string;
   /** Her sohbete eklenen özel talimatlar */
   systemPrompt: string;
   fontSize: "sm" | "md" | "lg";

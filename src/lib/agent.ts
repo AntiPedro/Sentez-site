@@ -55,7 +55,7 @@ Araçlar:
 - bash {"command":"...","timeout"?:60}: kalıcı Wasmer sandbox'ında (bash + python) komut çalıştırır; çalışma dizini /workspace, dosyalar oturum boyunca durur. stdout+stderr ve çıkış kodu döner. Ağ varsayılan KAPALI: npm/pip/git clone/curl çalışmaz; web verisini fetch_url ile alıp files ile yaz. Python için \`python betik.py\` dene (PATH'te değilse hata mesajına göre düzelt). Uzun çıktıyı kırp (head, tail, grep).
 - files {"action":"...", ...}: sandbox dosya sistemi. action: write (files:[{path,content}] çok dosya birden), read (path), ls (path?, recursive?), delete (path), import_attachment (name?, dir?, unzip?: ek dosyayı sandbox'a aktarır; zip ise unzip:true ile açar), import_zip (url? veya attachment?, dir?: zip'i sandbox'a açar), export_zip (dir?, name?: dizini zip yapıp kullanıcıya indirme bağlantısı olarak verir). Yollar /workspace'e göre görelidir.
 - plan {"items":[{"text":"...","done":false}]}: 3+ adımlı uzun işlerde önce planı yaz, ilerledikçe aynı listeyi done:true işaretleyerek tekrar gönder. Kullanıcı ilerleme göstergesini görür.
-- github {"action":"...","repo"?:"owner/ad", ...}: action değerleri: tree (path,ref), list (path,ref), read (path,ref), search_code (query), branches, write (path,content,message,branch), delete (path,message,branch), create_branch (branch,from?), create_pr (title,head,base,body?), commit (branch,message, files:[{path,content}|{path,delete:true}] VEYA from_sandbox:"dizin", to?:"repo/alt/dizin", base?:"yeni dal için kaynak dal"). commit TEK atomik commit atar; çok dosya için write yerine bunu tercih et. repo verilmezse kullanıcının varsayılan reposu kullanılır.
+- github {"action":"...","repo"?:"owner/ad", ...}: action değerleri: tree (path,ref), list (path,ref), read (path,ref), search_code (query), branches, write (path,content,message,branch), delete (path,message,branch), create_branch (branch,from?), create_pr (title,head,base,body?), create_repo (name, description?, private?), commit (branch,message, files:[{path,content}|{path,delete:true}] VEYA from_sandbox:"dizin", to?:"repo/alt/dizin", base?:"yeni dal için kaynak dal"). commit TEK atomik commit atar; çok dosya için write yerine bunu tercih et. repo verilmezse kullanıcının varsayılan reposu kullanılır. Public repolar token'sız okunur (tree/list/read/branches); search_code ve tüm yazma işlemleri (write/delete/create_branch/create_pr/create_repo/commit) token gerektirir. Bir repoyu kullanıcı hesabına kopyalamak için: (1) files import_zip {"url":"https://github.com/sahip/ad/archive/refs/heads/DAL.zip","dir":"ad"} — arşivi sandbox'a indirir, PNG dahil ikili dosyalar bozulmadan iner; (2) github create_repo ile hedef repo; (3) github commit {"from_sandbox":"ad",...} ile TEK commit'te yaz (from_sandbox ikili dosyaları base64 ile taşır). Kullanıcıdan gereksiz "repo oluştur" adını isteme; create_repo ile sen aç.
 - zip {"action":"list|read|edit","source":{"attachment":"dosya.zip"} veya {"url":"https://..."},"path"?:"...","edits"?:[{"path":"a.txt","content":"..."},{"path":"b.txt","delete":true}]}: zip'i sandbox olmadan açar, içine bakar, düzenleyip indirilebilir yeni zip üretir.
 - run_js {"code":"..."}: JavaScript'i izole tarayıcı ortamında çalıştırır (sandbox'tan bağımsız, hızlı denemeler için), console çıktısını döner.
 - run_python {"code":"..."}: Python'u tarayıcıda (Pyodide) çalıştırır (sandbox'tan bağımsız), print çıktısını döner.
@@ -144,7 +144,7 @@ async function browserFetch(url: string, init: RequestInit, signal: AbortSignal)
     if (signal.aborted) throw e;
   }
   const r = await fetch(`/api/proxy?url=${encodeURIComponent(url)}`, { ...init, signal });
-  if (r.status === 502 || r.status === 404) {
+  if ([400, 404, 413, 502].includes(r.status)) {
     const m = await r.json().catch(() => ({ error: "proxy yok" }));
     throw new Error("Proxy: " + (m.error ?? r.status));
   }
@@ -186,7 +186,7 @@ async function search(a: Record<string, any>, c: Ctx): Promise<string> {
   return r.map((s, i) => `[${i + 1}] ${s.title}\n${s.url}\n${s.snippet}`).join("\n\n");
 }
 
-/* ───────────── GitHub (tarayıcıdan, token ile) ───────────── */
+/* ───────────── GitHub (tarayıcıdan; okuma token'sız, yazma token'lı) ───────────── */
 
 const b64 = (s: string) => btoa(unescape(encodeURIComponent(s)));
 
@@ -195,7 +195,8 @@ async function gh(token: string, path: string, c: Ctx, init: RequestInit = {}, r
     ...init,
     signal: c.signal,
     headers: {
-      Authorization: `Bearer ${token}`,
+      // Public repolar tokensız okunabilir (api.github.com'da CORS açık); token varsa eklenir.
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       Accept: raw ? "application/vnd.github.raw+json" : "application/vnd.github+json",
       "X-GitHub-Api-Version": "2022-11-28",
       ...(init.body ? { "Content-Type": "application/json" } : {}),
@@ -208,6 +209,7 @@ async function gh(token: string, path: string, c: Ctx, init: RequestInit = {}, r
     } catch {
       /* yok */
     }
+    if (!token && res.status === 403 && /rate limit/i.test(m)) m += " — tokensız public API sınırı: saatte 60 istek";
     throw new Error(`GitHub ${res.status}: ${m || res.statusText}`);
   }
   if (res.status === 204) return null;
@@ -264,17 +266,23 @@ async function ghCommit(token: string, repo: string, a: Record<string, any>, c: 
   const list = entries.slice(0, 12).map((e) => `${e.delete ? "− " : "+ "}${e.path}`).join("\n") + (entries.length > 12 ? `\n… +${entries.length - 12} dosya` : "");
   if (!confirm(`Ajan GitHub'a TEK commit atmak istiyor:\n${repo} → dal: ${branch}${isDefault ? "  ⚠ VARSAYILAN DAL" : ""}\nMesaj: ${message}\n\n${list}\n\nİzin verilsin mi?`)) throw new Error("Kullanıcı reddetti");
 
-  let parent: string;
+  let parent: string | undefined;
   let isNew = false;
   try {
     parent = (await gh(token, `/repos/${repo}/git/ref/heads/${enc(branch)}`, c)).object.sha;
   } catch (e) {
     if (!(e instanceof Error) || !/^GitHub 404/.test(e.message)) throw e;
-    const from = String(a.base || info.default_branch);
-    parent = (await gh(token, `/repos/${repo}/git/ref/heads/${enc(from)}`, c)).object.sha;
-    isNew = true;
+    try {
+      const from = String(a.base || info.default_branch);
+      parent = (await gh(token, `/repos/${repo}/git/ref/heads/${enc(from)}`, c)).object.sha;
+      isNew = true;
+    } catch (e2) {
+      // Repo tamamen boş (hiç commit yok): kök commit oluşturulacak
+      if (!(e2 instanceof Error) || !/^GitHub 404/.test(e2.message)) throw e2;
+    }
   }
-  const baseTree = (await gh(token, `/repos/${repo}/git/commits/${parent}`, c)).tree.sha as string;
+  const first = !parent;
+  const baseTree = parent ? ((await gh(token, `/repos/${repo}/git/commits/${parent}`, c)).tree.sha as string) : undefined;
 
   const tree: Record<string, unknown>[] = [];
   for (const e of entries) {
@@ -288,22 +296,30 @@ async function ghCommit(token: string, repo: string, a: Record<string, any>, c: 
     });
     tree.push({ path: e.path, mode: "100644", type: "blob", sha: blob.sha });
   }
-  const newTree = await gh(token, `/repos/${repo}/git/trees`, c, { method: "POST", body: JSON.stringify({ base_tree: baseTree, tree }) });
-  const commit = await gh(token, `/repos/${repo}/git/commits`, c, { method: "POST", body: JSON.stringify({ message, tree: newTree.sha, parents: [parent] }) });
-  if (isNew) await gh(token, `/repos/${repo}/git/refs`, c, { method: "POST", body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: commit.sha }) });
+  const newTree = await gh(token, `/repos/${repo}/git/trees`, c, { method: "POST", body: JSON.stringify(baseTree ? { base_tree: baseTree, tree } : { tree }) });
+  const commit = await gh(token, `/repos/${repo}/git/commits`, c, { method: "POST", body: JSON.stringify({ message, tree: newTree.sha, parents: parent ? [parent] : [] }) });
+  if (isNew || first) await gh(token, `/repos/${repo}/git/refs`, c, { method: "POST", body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: commit.sha }) });
   else await gh(token, `/repos/${repo}/git/refs/heads/${enc(branch)}`, c, { method: "PATCH", body: JSON.stringify({ sha: commit.sha }) });
-  return `Tek commit atıldı (${entries.length} dosya${isNew ? `, yeni dal: ${branch}` : ""}): https://github.com/${repo}/commit/${commit.sha}`;
+  return `Tek commit atıldı (${entries.length} dosya${first ? ", boş repoya ilk commit" : isNew ? `, yeni dal: ${branch}` : ""}): https://github.com/${repo}/commit/${commit.sha}`;
 }
 
 async function github(a: Record<string, any>, c: Ctx): Promise<string> {
   const token = c.settings.githubToken.trim();
-  if (!token) throw new Error("GitHub token yok. Ayarlar → API → Ajan bölümüne gir.");
-  const repo = String(a.repo || c.settings.githubRepo || "").trim();
-  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error("repo 'sahip/ad' biçiminde olmalı");
   const action = String(a.action);
+  const repo = String(a.repo || c.settings.githubRepo || "").trim();
+  // create_repo repodan bağımsız (yeni repo açar); diğerleri 'sahip/ad' ister
+  if (action !== "create_repo" && !/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error("repo 'sahip/ad' biçiminde olmalı");
+  // Public repolar token'sız okunur (tree/list/read/branches); search_code ve tüm yazma işlemleri token ister.
+  const readOnly = ["tree", "list", "read", "branches"].includes(action);
+  if (!token && !readOnly)
+    throw new Error(
+      action === "search_code"
+        ? "search_code GitHub token gerektirir (API kısıtı). Ayarlar → API → Ajan bölümüne gir."
+        : "Bu GitHub işlemi token gerektirir. Ayarlar → API → Ajan bölümüne gir.",
+    );
   const ref = a.ref ? `?ref=${encodeURIComponent(a.ref)}` : "";
-  const write = ["write", "delete", "create_branch", "create_pr"].includes(action); // commit kendi onayını ghCommit içinde ister
-  if (write && !confirm(`Ajan GitHub'da değişiklik yapmak istiyor:\n${action} → ${repo}${a.path ? "/" + a.path : ""}${a.branch ? " (dal: " + a.branch + ")" : ""}\n\nİzin verilsin mi?`))
+  const write = ["write", "delete", "create_branch", "create_pr", "create_repo"].includes(action); // commit kendi onayını ghCommit içinde ister
+  if (write && !confirm(`Ajan GitHub'da değişiklik yapmak istiyor:\n${action === "create_repo" ? `yeni repo oluştur: ${a.name}${a.private ? " (özel)" : ""}` : `${action} → ${repo}${a.path ? "/" + a.path : ""}${a.branch ? " (dal: " + a.branch + ")" : ""}`}\n\nİzin verilsin mi?`))
     throw new Error("Kullanıcı reddetti");
 
   switch (action) {
@@ -348,6 +364,15 @@ async function github(a: Record<string, any>, c: Ctx): Promise<string> {
       const base = await gh(token, `/repos/${repo}/git/ref/heads/${encodeURIComponent(from)}`, c);
       await gh(token, `/repos/${repo}/git/refs`, c, { method: "POST", body: JSON.stringify({ ref: `refs/heads/${a.branch}`, sha: base.object.sha }) });
       return `Dal oluşturuldu: ${a.branch} (kaynak: ${from})`;
+    }
+    case "create_repo": {
+      const name = String(a.name ?? "").trim();
+      if (!/^[\w.-]{1,100}$/.test(name)) throw new Error("create_repo için geçerli bir name gerekli (harf, rakam, ., -, _)");
+      const j = await gh(token, "/user/repos", c, {
+        method: "POST",
+        body: JSON.stringify({ name, description: String(a.description ?? ""), private: !!a.private, auto_init: false }),
+      });
+      return `Repo oluşturuldu: ${j.full_name} (${j.html_url})${j.private ? " — özel" : ""}`;
     }
     case "commit":
       return ghCommit(token, repo, a, c);
@@ -625,6 +650,10 @@ export async function runAgent(o: {
   signal: AbortSignal;
   settings: Settings;
   attachments: Attachment[];
+  /** Uç nokta (varsayılan: Sentez API). */
+  base?: string;
+  /** reasoning_effort gönderilsin mi (NIM'de kapalı). */
+  sendEffort?: boolean;
   onReasoning: (chunk: string) => void;
   onText: (full: string) => void;
   onSteps: (steps: AgentStep[]) => void;
@@ -652,10 +681,11 @@ export async function runAgent(o: {
 
   const ctx: Ctx = { settings: o.settings, attachments: o.attachments, signal: o.signal, onFile: o.onFile, plan: null, onEnd: o.onEnd };
   const steps: AgentStep[] = [];
-  let prefix = "";
   let nudged = false;
 
   for (let i = 0; i < MAX_STEPS; i++) {
+    // Her turun KENDİ düşünme süreci var: bir işlem yapılırsa yeni bir "Düşündü" bloğu başlar.
+    let roundReason = "";
     let round = "";
     await streamChat({
       key: o.key,
@@ -663,11 +693,16 @@ export async function runAgent(o: {
       messages: msgs,
       effort: o.effort,
       thinks: o.thinks,
+      base: o.base,
+      sendEffort: o.sendEffort,
       signal: o.signal,
-      onReasoning: o.onReasoning,
+      onReasoning: (t) => {
+        roundReason += t;
+        o.onReasoning(roundReason);
+      },
       onContent: (t) => {
         round += t;
-        o.onText(prefix + stripToolBlocks(round));
+        o.onText(stripToolBlocks(round));
       },
     });
     const visible = stripToolBlocks(round);
@@ -683,16 +718,25 @@ export async function runAgent(o: {
       });
       continue;
     }
-    if (!call) return prefix + visible;
-    prefix += visible ? visible + "\n\n" : "";
+    if (!call) return visible;
     msgs.push({ role: "assistant", content: round });
 
     if (call === "invalid") {
       msgs.push({ role: "user", content: "[ARAÇ SONUCU]\nHATA: araç bloğundaki JSON geçersiz. Geçerli JSON ile tekrar dene veya cevabı yaz." });
       continue;
     }
-    const step: AgentStep = { label: label(call), tool: call.name, status: "run", input: stepInput(call) };
+    // Bu turun düşünce süreci + anons adımı taşır; mesaj gövdesi bir sonraki tur için temizlenir.
+    const step: AgentStep = {
+      label: label(call),
+      tool: call.name,
+      status: "run",
+      input: stepInput(call),
+      reasoning: roundReason || undefined,
+      note: visible || undefined,
+    };
     steps.push(step);
+    o.onReasoning("");
+    o.onText("");
     o.onSteps(steps.map((s) => ({ ...s })));
     let result: string;
     try {
@@ -711,7 +755,8 @@ export async function runAgent(o: {
     o.onSteps(steps.map((s) => ({ ...s })));
     msgs.push({ role: "user", content: `[ARAÇ SONUCU: ${call.name}]\n${clip(result)}` });
   }
-  prefix += "\n\n_(Adım sınırına ulaşıldı; istersen devam etmemi söyle.)_";
-  o.onText(prefix);
-  return prefix;
+  const tail = "_(Adım sınırına ulaşıldı; istersen devam etmemi söyle.)_";
+  o.onReasoning("");
+  o.onText(tail);
+  return tail;
 }

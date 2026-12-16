@@ -142,8 +142,8 @@ function TermLabel({ children, copy }: { children: string; copy?: string }) {
   );
 }
 
-/** Ajan adımı: tıklayınca terminal gibi İstek (komut) ve Yanıt (çıktı) açılır. */
-function StepHead({ s }: { s: AgentStep }) {
+/** Ajan adımı: tıklayınca terminal gibi İstek (komut) ve Yanıt (çıktı) açılır. Adımın kendi düşünme süreci ve anonsu üstünde gösterilir. */
+function StepHead({ s, reasoningOpen }: { s: AgentStep; reasoningOpen: boolean }) {
   const [open, setOpen] = useState(false);
   const has = !!(s.input || s.output);
   const isShell = s.tool === "bash" || s.tool === "files";
@@ -154,6 +154,8 @@ function StepHead({ s }: { s: AgentStep }) {
   const failed = s.status === "err" || (exit !== null && exit !== 0);
   return (
     <>
+      {s.reasoning && <Reasoning text={s.reasoning} streaming={false} defaultOpen={reasoningOpen} />}
+      {s.note && <p className="mb-1 text-[15px] leading-6">{s.note}</p>}
       <button
         type="button"
         disabled={!has}
@@ -296,15 +298,11 @@ export function MessageItem({ message: m, busy, locked = false, reasoningOpen, o
 
   return (
     <div className="group animate-blur-in">
-      {m.reasoning !== undefined && (m.reasoning || streaming) && (
-        <Reasoning text={m.reasoning} streaming={reasoningStreaming} defaultOpen={reasoningOpen || reasoningStreaming} />
-      )}
-
       {m.steps && m.steps.length > 0 && (
         <div className="mb-2 space-y-1">
           {m.steps.map((s, i) => (
             <div key={i}>
-              <StepHead s={s} />
+              <StepHead s={s} reasoningOpen={reasoningOpen} />
               {s.plan && s.plan.length > 0 && (
                 <div className="my-1 ml-6 space-y-0.5 rounded-xl border border-line px-3 py-2 text-[13px]">
                   <div className="mb-1 h-1 overflow-hidden rounded-full bg-surface">
@@ -321,6 +319,11 @@ export function MessageItem({ message: m, busy, locked = false, reasoningOpen, o
             </div>
           ))}
         </div>
+      )}
+
+      {/* Son turun düşünme süreci: adımlardan sonra, cevaptan hemen önce gösterilir */}
+      {m.reasoning !== undefined && (m.reasoning || streaming) && (
+        <Reasoning text={m.reasoning} streaming={reasoningStreaming} defaultOpen={reasoningOpen || reasoningStreaming} />
       )}
 
       {m.searching && (

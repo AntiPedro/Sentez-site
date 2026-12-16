@@ -12,19 +12,39 @@ import type { ErrorCode } from "./errors";
  *   3) Doğrudan aşağıdaki BUILT_IN_API_KEY satırına yaz (repo herkese açıksa PUSHLAMA!)
  */
 export const API_BASE = "https://sentez-api.vercel.app/v1";
+/** NVIDIA NIM gerçek adresi (yalnızca gösterim için; istekler proxy'den geçer). */
+export const NIM_BASE = "https://integrate.api.nvidia.com/v1";
+/** NIM yalnızca build.nvidia.com origin'ine CORS izni verir → tarayıcıdan doğrudan çağrılamaz.
+ *  İstekler aynı origin üzerinden proxy'lenir: geliştirme Vite middleware'i, üretim Netlify/Vercel fonksiyonu. */
+export const NIM_PROXY = "/nim-api";
 
 export const BUILT_IN_API_KEY = ""; // ← 3. yol: anahtarını buraya, tırnakların arasına yaz
 
 /* ───────────────────────────────────────────────────────────────────── */
 
-const ENV_KEY = ((import.meta as ImportMeta & { env?: Record<string, string> }).env?.VITE_SENTEZ_API_KEY ?? "").trim();
+const env = (import.meta as ImportMeta & { env?: Record<string, string> }).env ?? {};
+const ENV_KEY = (env.VITE_SENTEZ_API_KEY ?? "").trim();
+const NIM_ENV_KEY = (env.VITE_NIM_API_KEY ?? "").trim();
+
+type ProviderSettings = Pick<Settings, "apiKey" | "nimKey" | "apiProvider">;
+
+/** Seçili altyapının uç noktası. NIM proxy üzerinden gider (CORS engeli). */
+export function apiBase(settings?: ProviderSettings): string {
+  return settings?.apiProvider === "nvidia" ? NIM_PROXY : API_BASE;
+}
 
 /** Kullanılacak anahtar: Ayarlar'daki > .env > koddaki. Boşsa demo mod. */
-export function resolveApiKey(settings?: Pick<Settings, "apiKey">): string {
+export function resolveApiKey(settings?: ProviderSettings): string {
+  if (settings?.apiProvider === "nvidia") return (settings?.nimKey ?? "").trim() || NIM_ENV_KEY;
   return (settings?.apiKey ?? "").trim() || ENV_KEY || BUILT_IN_API_KEY.trim();
 }
 
-export function keySource(settings?: Pick<Settings, "apiKey">): "settings" | "env" | "code" | "none" {
+export function keySource(settings?: ProviderSettings): "settings" | "env" | "code" | "none" {
+  if (settings?.apiProvider === "nvidia") {
+    if ((settings?.nimKey ?? "").trim()) return "settings";
+    if (NIM_ENV_KEY) return "env";
+    return "none";
+  }
   if ((settings?.apiKey ?? "").trim()) return "settings";
   if (ENV_KEY) return "env";
   if (BUILT_IN_API_KEY.trim()) return "code";
@@ -142,6 +162,10 @@ type StreamOpts = {
   onReasoning: (chunk: string) => void;
   onContent: (chunk: string) => void;
   timeoutMs?: number;
+  /** Uç nokta (varsayılan: Sentez API). NVIDIA NIM için NIM_BASE verilir. */
+  base?: string;
+  /** reasoning_effort parametresi gönderilsin mi (NIM'de şimdilik kapalı: model varsayılanıyla düşünür). */
+  sendEffort?: boolean;
 };
 
 export async function streamChat(o: StreamOpts): Promise<void> {
@@ -160,7 +184,7 @@ export async function streamChat(o: StreamOpts): Promise<void> {
   arm();
 
   try {
-    const res = await fetch(`${API_BASE}/chat/completions`, {
+    const res = await fetch(`${o.base ?? API_BASE}/chat/completions`, {
       method: "POST",
       headers: authHeaders(o.key),
       signal: ctrl.signal,
@@ -168,7 +192,7 @@ export async function streamChat(o: StreamOpts): Promise<void> {
         model: o.model,
         messages: o.messages,
         stream: true,
-        ...(o.thinks && o.effort ? { reasoning_effort: o.effort } : {}),
+        ...(o.thinks && o.effort && o.sendEffort !== false ? { reasoning_effort: o.effort } : {}),
       }),
     });
     if (!res.ok) await failFromResponse(res);
@@ -222,7 +246,7 @@ export async function streamChat(o: StreamOpts): Promise<void> {
 
 /* ───────────────────────── Görsel üretimi ───────────────────────── */
 
-export async function generateImage(o: { key: string; model: string; prompt: string; signal: AbortSignal }): Promise<string> {
+export async function generateImage(o: { key: string; model: string; prompt: string; signal: AbortSignal; base?: string }): Promise<string> {
   const ctrl = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => {
@@ -232,7 +256,7 @@ export async function generateImage(o: { key: string; model: string; prompt: str
   const onAbort = () => ctrl.abort();
   o.signal.addEventListener("abort", onAbort);
   try {
-    const res = await fetch(`${API_BASE}/images/generations`, {
+    const res = await fetch(`${o.base ?? API_BASE}/images/generations`, {
       method: "POST",
       headers: authHeaders(o.key),
       signal: ctrl.signal,
@@ -262,15 +286,15 @@ export async function generateImage(o: { key: string; model: string; prompt: str
 
 /* ───────────────────────── Anahtar testi ───────────────────────── */
 
-export async function testApiKey(key: string): Promise<{ ok: true } | { ok: false; code: ErrorCode; message: string }> {
+export async function testApiKey(key: string, base?: string, model?: string): Promise<{ ok: true } | { ok: false; code: ErrorCode; message: string }> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 20_000);
   try {
-    const res = await fetch(`${API_BASE}/chat/completions`, {
+    const res = await fetch(`${base ?? API_BASE}/chat/completions`, {
       method: "POST",
       headers: authHeaders(key),
       signal: ctrl.signal,
-      body: JSON.stringify({ model: "sentez-snap-1", max_tokens: 1, messages: [{ role: "user", content: "hi" }] }),
+      body: JSON.stringify({ model: model ?? "sentez-snap-1", max_tokens: 1, messages: [{ role: "user", content: "hi" }] }),
     });
     if (res.ok) return { ok: true };
     try {

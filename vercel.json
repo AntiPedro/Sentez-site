@@ -1,4 +1,7 @@
 {
+  "rewrites": [
+    { "source": "/nim-api/(.*)", "destination": "/api/nim" }
+  ],
   "headers": [
     {
       "source": "/",

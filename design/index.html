@@ -1,0 +1,1211 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sentez — Sistem Tasarımı</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   SENTEZ — SİSTEM TASARIMI (UI KIT)
+   Saf HTML + CSS. Uygulamadaki (src/index.css) tokenların aynısı.
+   Sol sidebar: kategori klasörleri. Ana alan: canlı önizlemeler
+   ve "nasıl kullanılır" kod örnekleri.
+   ============================================================ */
+
+:root {
+  --c-bg: #ffffff;
+  --c-side: #f7f7f7;
+  --c-surface: #f4f4f4;
+  --c-hover: #ececec;
+  --c-line: #e5e5e5;
+  --c-panel: #ffffff;
+  --c-fg: #0d0d0d;
+  --c-muted: #737373;
+  --c-ink: #0d0d0d;
+  --c-ink-fg: #ffffff;
+  --c-shadow: 0 12px 40px -8px rgba(0,0,0,.18), 0 2px 8px rgba(0,0,0,.06);
+  --danger: #ef4444;
+  --ease-smooth: cubic-bezier(.32,.72,0,1);
+  --ease-out-soft: cubic-bezier(.22,1,.36,1);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --c-bg: #212121;
+    --c-side: #181818;
+    --c-surface: #2c2c2c;
+    --c-hover: #383838;
+    --c-line: #3d3d3d;
+    --c-panel: #2b2b2b;
+    --c-fg: #f2f2f2;
+    --c-muted: #a3a3a3;
+    --c-ink: #f2f2f2;
+    --c-ink-fg: #171717;
+    --c-shadow: 0 16px 48px -8px rgba(0,0,0,.55), 0 2px 8px rgba(0,0,0,.3);
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body {
+  background: var(--c-bg);
+  color: var(--c-fg);
+  font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-feature-settings: "calt","kern";
+  letter-spacing: -0.011em;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+::selection { background: var(--c-ink); color: var(--c-ink-fg); }
+* { scrollbar-width: thin; scrollbar-color: var(--c-line) transparent; }
+a { color: inherit; }
+button:focus-visible, a:focus-visible, input:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid var(--c-fg);
+  outline-offset: 2px;
+}
+svg.ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+svg.ic.fill { fill: currentColor; stroke: none; }
+
+/* ---------- Yerleşim ---------- */
+.app { min-height: 100vh; }
+.main { margin-left: 268px; padding: 40px 48px 96px; max-width: 1060px; }
+
+/* ---------- Sidebar ---------- */
+.side {
+  position: fixed; inset: 0 auto 0 0; width: 268px; z-index: 40;
+  display: flex; flex-direction: column;
+  background: var(--c-side); border-right: 1px solid var(--c-line);
+}
+.side-head { display: flex; align-items: center; gap: 10px; padding: 18px 16px 14px; }
+.logo {
+  width: 32px; height: 32px; border-radius: 9px; flex: none;
+  background: var(--c-ink); color: var(--c-ink-fg);
+  display: grid; place-items: center; font-weight: 700; font-size: 15px;
+}
+.side-head .t { font-size: 14px; font-weight: 600; line-height: 1.2; }
+.side-head .s { font-size: 11px; color: var(--c-muted); }
+.nav { flex: 1; overflow-y: auto; padding: 6px 10px 16px; }
+.nav-label { font-size: 11px; font-weight: 600; color: var(--c-muted); letter-spacing: .06em; padding: 10px 8px 6px; }
+.nav details { margin-bottom: 2px; }
+.nav summary {
+  list-style: none; cursor: pointer; user-select: none;
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 8px; border-radius: 8px;
+  font-size: 13px; font-weight: 600; color: var(--c-fg);
+}
+.nav summary::-webkit-details-marker { display: none; }
+.nav summary:hover { background: var(--c-hover); }
+.nav summary .fold-ic { color: var(--c-muted); }
+.nav summary .chev { margin-left: auto; width: 13px; height: 13px; color: var(--c-muted); transition: transform .18s var(--ease-out-soft); }
+.nav details[open] summary .chev { transform: rotate(90deg); }
+.nav .sub { padding: 2px 0 6px; }
+.nav .sub a {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 8px 6px 34px; border-radius: 8px;
+  font-size: 13px; color: var(--c-muted); text-decoration: none;
+  transition: background-color .12s ease, color .12s ease;
+}
+.nav .sub a:hover { background: var(--c-hover); color: var(--c-fg); }
+.nav .sub a .n {
+  font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  font-size: 10px; color: var(--c-muted); opacity: .7; margin-left: auto;
+}
+.side-foot { border-top: 1px solid var(--c-line); padding: 12px 16px; font-size: 11px; color: var(--c-muted); line-height: 1.5; }
+
+/* ---------- Mobil sidebar (saf CSS) ---------- */
+.nav-check { display: none; }
+.burger {
+  display: none; position: fixed; z-index: 50; left: 14px; top: 12px;
+  width: 38px; height: 38px; border-radius: 10px; cursor: pointer;
+  background: var(--c-panel); border: 1px solid var(--c-line);
+  align-items: center; justify-content: center; color: var(--c-fg);
+  box-shadow: 0 2px 10px rgba(0,0,0,.08);
+}
+.scrim { display: none; }
+@media (max-width: 880px) {
+  .main { margin-left: 0; padding: 64px 20px 80px; }
+  .burger { display: flex; }
+  .side { transform: translateX(-102%); transition: transform .28s var(--ease-out-soft); box-shadow: none; }
+  .nav-check:checked ~ .app .side { transform: none; box-shadow: var(--c-shadow); }
+  .nav-check:checked ~ .app .scrim {
+    display: block; position: fixed; inset: 0; z-index: 35;
+    background: rgba(0,0,0,.45); cursor: default;
+  }
+}
+
+/* ---------- Sayfa başlığı ---------- */
+.top { margin-bottom: 44px; }
+.top h1 { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
+.top p { margin-top: 8px; font-size: 14px; color: var(--c-muted); line-height: 1.6; max-width: 62ch; }
+.top .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+
+/* ---------- Bölüm iskeleti ---------- */
+.sec { margin-bottom: 64px; scroll-margin-top: 24px; }
+.sec-head { margin-bottom: 18px; }
+.sec-head .kicker {
+  font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  font-size: 11px; color: var(--c-muted); letter-spacing: .04em;
+}
+.sec-head h2 { font-size: 20px; font-weight: 700; letter-spacing: -0.015em; margin-top: 2px; }
+.sec-head p { margin-top: 6px; font-size: 13.5px; color: var(--c-muted); line-height: 1.6; max-width: 68ch; }
+
+.demo {
+  border: 1px solid var(--c-line); border-radius: 14px;
+  background: var(--c-bg); padding: 22px; margin-bottom: 14px;
+  position: relative;
+}
+.demo-tag {
+  position: absolute; top: -8px; left: 14px;
+  background: var(--c-bg); padding: 0 6px;
+  font-size: 10px; font-weight: 600; letter-spacing: .08em; color: var(--c-muted);
+}
+.demo .row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.demo .stack { display: flex; flex-direction: column; gap: 14px; }
+.demo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.state-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 14px; }
+.state-cell { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.state-cell .lbl { font-size: 11px; color: var(--c-muted); font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace; }
+
+.usage { border: 1px dashed var(--c-line); border-radius: 12px; padding: 14px 16px; background: var(--c-side); }
+.usage .t { font-size: 11px; font-weight: 600; letter-spacing: .08em; color: var(--c-muted); margin-bottom: 8px; }
+pre {
+  background: var(--c-surface); border: 1px solid var(--c-line); border-radius: 10px;
+  padding: 12px 14px; overflow-x: auto;
+  font-family: ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace;
+  font-size: 12px; line-height: 1.65; color: var(--c-fg);
+  letter-spacing: 0;
+}
+pre + pre { margin-top: 8px; }
+pre .c { color: var(--c-muted); }
+pre .v { color: var(--c-fg); font-weight: 600; }
+code { font-family: inherit; }
+.note { font-size: 12.5px; color: var(--c-muted); line-height: 1.6; margin-top: 10px; }
+.note b { color: var(--c-fg); font-weight: 600; }
+
+/* ============================================================
+   BİLEŞENLER — uygulamadaki sınıfların birebir karşılığı
+   ============================================================ */
+
+/* --- Butonlar --- */
+.btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 36px; border: 0; cursor: pointer;
+  border-radius: 9999px; padding: 0 16px;
+  font: 500 13px/1 "Inter", system-ui, sans-serif; letter-spacing: -0.011em;
+  transition: opacity .15s ease, background-color .15s ease, color .15s ease, transform .15s ease;
+}
+.btn-primary { background: var(--c-ink); color: var(--c-ink-fg); }
+.btn-primary:hover { opacity: .85; }
+.btn-primary:active { transform: scale(.96); }
+.btn-secondary {
+  background: var(--c-bg); color: var(--c-fg);
+  border: 1px solid var(--c-line);
+}
+.btn-secondary:hover { background: var(--c-hover); }
+.btn-secondary:active { transform: scale(.96); }
+.btn-ghost { background: transparent; color: var(--c-muted); }
+.btn-ghost:hover { background: var(--c-hover); color: var(--c-fg); }
+.btn-danger { background: transparent; color: var(--danger); }
+.btn-danger:hover { background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.btn:disabled, .btn.is-disabled {
+  background: var(--c-hover); color: var(--c-muted);
+  cursor: not-allowed; opacity: 1; transform: none;
+}
+/* gönder butonu (yuvarlak, ikonlu) */
+.btn-send {
+  width: 36px; height: 36px; padding: 0; justify-content: center;
+  background: var(--c-ink); color: var(--c-ink-fg); border-radius: 9999px;
+}
+.btn-send:hover { opacity: .9; }
+.btn-send:active { transform: scale(.9); }
+.btn-send:disabled { background: var(--c-hover); color: var(--c-muted); cursor: not-allowed; transform: none; }
+/* yükleniyor spinner */
+.spin {
+  width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-top-color: currentColor;
+  animation: rot .7s linear infinite;
+}
+@keyframes rot { to { transform: rotate(360deg); } }
+
+/* --- İkon butonları --- */
+.icon-btn {
+  width: 36px; height: 36px; border: 0; background: transparent; cursor: pointer;
+  border-radius: 9999px; color: var(--c-muted);
+  display: inline-flex; align-items: center; justify-content: center;
+  transition: background-color .15s ease, color .15s ease;
+}
+.icon-btn:hover { background: var(--c-hover); color: var(--c-fg); }
+.icon-btn:disabled { opacity: .4; cursor: not-allowed; }
+.icon-btn:disabled:hover { background: transparent; color: var(--c-muted); }
+.icon-btn.sm { width: 28px; height: 28px; }
+
+/* --- Rozet / çip --- */
+.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  border-radius: 9999px; padding: 6px 12px;
+  background: var(--c-surface); color: var(--c-muted);
+  font-size: 12px; font-weight: 500;
+  box-shadow: inset 0 0 0 1px var(--c-line);
+}
+.chip.on { background: var(--c-ink); color: var(--c-ink-fg); box-shadow: none; }
+.chip-outline {
+  display: inline-flex; align-items: center; gap: 6px;
+  border: 1px solid var(--c-line); border-radius: 9999px;
+  padding: 4px 10px; font-size: 12px; color: var(--c-fg);
+  background: transparent; cursor: pointer;
+  transition: background-color .15s ease;
+}
+.chip-outline:hover { background: var(--c-surface); }
+.count {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 16px; height: 16px; padding: 0 4px;
+  border-radius: 9999px; background: var(--c-hover);
+  font-size: 10px; font-weight: 600; color: var(--c-fg);
+  font-variant-numeric: tabular-nums;
+}
+kbd {
+  font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  font-size: 11px; color: var(--c-muted);
+  border: 1px solid var(--c-line); border-bottom-width: 2px; border-radius: 6px;
+  background: var(--c-surface); padding: 2px 6px;
+}
+.dot { width: 6px; height: 6px; border-radius: 9999px; background: var(--c-ink); display: inline-block; }
+.dot.muted { background: var(--c-muted); }
+
+/* --- Girdiler --- */
+.input {
+  height: 36px; border-radius: 9999px; border: 1px solid var(--c-line);
+  background: var(--c-bg); color: var(--c-fg);
+  padding: 0 14px; font: 400 13.5px "Inter", system-ui, sans-serif;
+  outline: none; width: 100%;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.input::placeholder { color: color-mix(in srgb, var(--c-muted) 80%, transparent); }
+.input:focus { border-color: color-mix(in srgb, var(--c-fg) 35%, var(--c-line)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-fg) 8%, transparent); }
+.composer {
+  border: 1px solid var(--c-line); border-radius: 24px;
+  background: var(--c-panel); padding: 8px;
+}
+.composer textarea {
+  display: block; width: 100%; border: 0; resize: none; outline: none;
+  background: transparent; color: var(--c-fg);
+  padding: 8px 12px 4px; min-height: 52px;
+  font: 400 15px/1.55 "Inter", system-ui, sans-serif; letter-spacing: -0.011em;
+}
+.composer textarea::placeholder { color: color-mix(in srgb, var(--c-muted) 80%, transparent); }
+.composer .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid color-mix(in srgb, var(--c-line) 60%, transparent); margin-top: 4px; padding: 8px 4px 2px; }
+
+/* --- Model seçici --- */
+.model-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 36px; max-width: 190px; padding: 0 14px;
+  border-radius: 9999px; border: 1px solid var(--c-line);
+  background: var(--c-bg); color: var(--c-fg); cursor: pointer;
+  font: 500 13px "Inter", system-ui, sans-serif;
+  transition: background-color .15s ease, transform .15s ease;
+}
+.model-pill:hover { background: var(--c-hover); }
+.model-pill:active { transform: scale(.96); }
+.model-pill .chev-d { width: 13px; height: 13px; color: var(--c-muted); }
+.menu {
+  border: 1px solid var(--c-line); border-radius: 16px; background: var(--c-panel);
+  box-shadow: var(--c-shadow); padding: 6px; width: 320px; max-width: 100%;
+}
+.menu-row {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  border: 0; background: transparent; cursor: pointer; text-align: left;
+  border-radius: 12px; padding: 8px 12px; color: var(--c-fg);
+  transition: background-color .15s ease, transform .15s ease;
+}
+.menu-row:hover { background: var(--c-hover); }
+.menu-row:active { transform: scale(.98); }
+.menu-row .nm { font-size: 14px; font-weight: 500; }
+.menu-row .ds { font-size: 12px; color: var(--c-muted); margin-top: 1px; }
+.menu-row .ck { margin-left: auto; color: var(--c-fg); }
+.menu-row .ck.hide { visibility: hidden; }
+.badge-nim {
+  font-size: 9px; font-weight: 700; letter-spacing: .05em;
+  border-radius: 9999px; padding: 2px 6px;
+  background: var(--c-surface); color: var(--c-muted);
+  box-shadow: inset 0 0 0 1px var(--c-line);
+}
+
+/* --- Toggle --- */
+.toggle { position: relative; display: inline-block; width: 46px; height: 26px; flex: none; }
+.toggle input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.toggle .tr {
+  position: absolute; inset: 0; border-radius: 9999px;
+  background: var(--c-hover); box-shadow: inset 0 0 0 1px var(--c-line);
+  transition: background-color .3s ease;
+  pointer-events: none;
+}
+.toggle .kn {
+  position: absolute; top: 3px; left: 3px; width: 20px; height: 20px;
+  border-radius: 9999px; background: var(--c-bg);
+  box-shadow: 0 1px 3px rgba(0,0,0,.35);
+  transition: transform .3s var(--ease-smooth);
+  pointer-events: none;
+}
+.toggle input:checked ~ .tr { background: var(--c-ink); box-shadow: none; }
+.toggle input:checked ~ .kn { transform: translateX(20px); }
+.toggle input:focus-visible ~ .tr { outline: 2px solid var(--c-fg); outline-offset: 2px; }
+.toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; }
+.toggle-row + .toggle-row { border-top: 1px solid var(--c-line); }
+.toggle-row .tt { font-size: 13.5px; font-weight: 500; }
+.toggle-row .td { font-size: 12px; color: var(--c-muted); margin-top: 2px; }
+
+/* --- Sekmeler --- */
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--c-line); }
+.tab {
+  border: 0; background: transparent; cursor: pointer;
+  padding: 9px 12px; font: 500 13px "Inter", system-ui, sans-serif;
+  color: var(--c-muted); border-bottom: 2px solid transparent;
+  margin-bottom: -1px; display: inline-flex; align-items: center; gap: 6px;
+  transition: color .15s ease;
+}
+.tab:hover { color: var(--c-fg); }
+.tab.on { color: var(--c-fg); border-bottom-color: var(--c-fg); }
+
+/* --- Mesaj balonları --- */
+.bubble-user {
+  max-width: 85%; margin-left: auto;
+  background: var(--c-surface); border-radius: 24px;
+  padding: 10px 16px; font-size: 15px; line-height: 1.55;
+}
+.ai-msg { max-width: 85%; font-size: 15px; line-height: 1.65; }
+.ai-actions { display: flex; gap: 4px; margin-top: 8px; }
+.chat-line { display: flex; flex-direction: column; gap: 14px; }
+
+/* --- Agent kartı --- */
+.step {
+  display: flex; align-items: center; gap: 10px;
+  border: 1px solid var(--c-line); border-radius: 12px;
+  background: var(--c-surface); padding: 9px 12px;
+  font-size: 13px;
+}
+.step .ok {
+  width: 18px; height: 18px; border-radius: 9999px; flex: none;
+  background: var(--c-ink); color: var(--c-ink-fg);
+  display: grid; place-items: center;
+}
+.step .ok svg { width: 11px; height: 11px; stroke-width: 3; }
+.step .tm { margin-left: auto; font-size: 11px; color: var(--c-muted); font-variant-numeric: tabular-nums; }
+.progress { height: 4px; border-radius: 9999px; background: var(--c-surface); overflow: hidden; }
+.progress > i { display: block; height: 100%; border-radius: 9999px; background: var(--c-ink); }
+
+/* --- Renk kartları --- */
+.sw { border: 1px solid var(--c-line); border-radius: 12px; overflow: hidden; background: var(--c-panel); }
+.sw .box { height: 64px; border-bottom: 1px solid var(--c-line); }
+.sw .meta { padding: 8px 10px; }
+.sw .nm { font-size: 12px; font-weight: 600; }
+.sw .vr { font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace; font-size: 10.5px; color: var(--c-muted); margin-top: 2px; }
+.sw .hx { font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace; font-size: 10px; color: var(--c-muted); margin-top: 4px; line-height: 1.5; }
+
+/* --- Tipografi satırı --- */
+.type-row { display: flex; align-items: baseline; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--c-line); }
+.type-row:last-child { border-bottom: 0; }
+.type-row .spec { width: 190px; flex: none; font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace; font-size: 11px; color: var(--c-muted); }
+.type-row .sample { flex: 1; min-width: 0; }
+
+/* --- Do / Don't --- */
+.dd { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 720px) { .dd { grid-template-columns: 1fr; } }
+.dd .col { border: 1px solid var(--c-line); border-radius: 12px; padding: 16px; background: var(--c-panel); }
+.dd .col h3 { font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.dd .col ul { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.dd .col li { font-size: 13px; color: var(--c-muted); line-height: 1.5; padding-left: 22px; position: relative; }
+.dd .col li b { color: var(--c-fg); font-weight: 600; }
+.dd .do li::before { content: "✓"; position: absolute; left: 2px; color: var(--c-fg); font-weight: 700; }
+.dd .dont li::before { content: "✕"; position: absolute; left: 2px; color: var(--danger); font-weight: 700; }
+
+/* --- Animasyon tablosu --- */
+.anim-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.anim-table th { text-align: left; font-size: 11px; font-weight: 600; color: var(--c-muted); letter-spacing: .05em; padding: 8px 10px; border-bottom: 1px solid var(--c-line); }
+.anim-table td { padding: 9px 10px; border-bottom: 1px solid var(--c-line); vertical-align: top; }
+.anim-table tr:last-child td { border-bottom: 0; }
+.anim-table .mono { font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace; font-size: 12px; }
+.anim-table .muted { color: var(--c-muted); }
+.demo-pop {
+  width: 84px; height: 56px; border-radius: 12px;
+  background: var(--c-surface); box-shadow: inset 0 0 0 1px var(--c-line);
+  animation: pop .28s var(--ease-out-soft) both;
+}
+@keyframes pop { from { opacity: 0; transform: scale(.95) translateY(10px); } to { opacity: 1; transform: none; } }
+.demo-shimmer {
+  font-size: 15px; font-weight: 600;
+  background: linear-gradient(90deg, var(--c-muted) 20%, var(--c-fg) 50%, var(--c-muted) 80%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: shimmer 2.2s linear infinite;
+}
+@keyframes shimmer { to { background-position: -200% 0; } }
+
+/* --- Odak örneği --- */
+.focus-demo { outline: 2px solid var(--c-fg); outline-offset: 2px; }
+
+/* --- Ayarlar satırı (ölçüt) --- */
+.kv { display: grid; grid-template-columns: 220px 1fr; gap: 6px 16px; font-size: 13px; }
+.kv dt { color: var(--c-muted); }
+.kv dd { font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace; font-size: 12px; }
+@media (max-width: 640px) { .kv { grid-template-columns: 1fr; } .kv dd { margin-bottom: 8px; } }
+
+footer.foot { margin-top: 72px; padding-top: 20px; border-top: 1px solid var(--c-line); font-size: 12px; color: var(--c-muted); line-height: 1.6; }
+</style>
+</head>
+<body>
+
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-chev-d" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.09a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55h.09a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.09a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></symbol>
+</svg>
+
+<input type="checkbox" id="nav" class="nav-check" aria-hidden="true">
+<label class="burger" for="nav" aria-label="Menüyü aç"><svg class="ic"><use href="#i-menu"/></svg></label>
+
+<div class="app">
+  <label class="scrim" for="nav" aria-hidden="true"></label>
+
+  <!-- ==================== SIDEBAR ==================== -->
+  <aside class="side">
+    <div class="side-head">
+      <div class="logo">S</div>
+      <div>
+        <div class="t">Sentez</div>
+        <div class="s">Sistem Tasarımı · v1.0</div>
+      </div>
+    </div>
+
+    <nav class="nav" aria-label="Bölümler">
+      <div class="nav-label">KLASÖRLER</div>
+
+      <details open>
+        <summary><svg class="ic fold-ic"><use href="#i-folder"/></svg> Temel <svg class="ic chev"><use href="#i-chev"/></svg></summary>
+        <div class="sub">
+          <a href="#renkler">Renkler <span class="n">01</span></a>
+          <a href="#tipografi">Tipografi <span class="n">02</span></a>
+          <a href="#yuzeyler">Yüzeyler ve Köşeler <span class="n">03</span></a>
+        </div>
+      </details>
+
+      <details open>
+        <summary><svg class="ic fold-ic"><use href="#i-folder"/></svg> Bileşenler <svg class="ic chev"><use href="#i-chev"/></svg></summary>
+        <div class="sub">
+          <a href="#butonlar">Butonlar <span class="n">04</span></a>
+          <a href="#ikon-butonlari">İkon Butonları <span class="n">05</span></a>
+          <a href="#girdiler">Girdiler <span class="n">06</span></a>
+          <a href="#toggle">Anahtar (Toggle) <span class="n">07</span></a>
+          <a href="#rozetler">Rozetler ve Çipler <span class="n">08</span></a>
+          <a href="#sekmeler">Sekmeler <span class="n">09</span></a>
+        </div>
+      </details>
+
+      <details open>
+        <summary><svg class="ic fold-ic"><use href="#i-folder"/></svg> Sohbet <svg class="ic chev"><use href="#i-chev"/></svg></summary>
+        <div class="sub">
+          <a href="#mesajlar">Mesaj Balonları <span class="n">10</span></a>
+          <a href="#model-secici">Model Seçici <span class="n">11</span></a>
+          <a href="#composer">Composer <span class="n">12</span></a>
+          <a href="#agent-karti">Agent Kartı <span class="n">13</span></a>
+        </div>
+      </details>
+
+      <details>
+        <summary><svg class="ic fold-ic"><use href="#i-folder"/></svg> Sistem <svg class="ic chev"><use href="#i-chev"/></svg></summary>
+        <div class="sub">
+          <a href="#animasyonlar">Animasyonlar <span class="n">14</span></a>
+          <a href="#erisilebilirlik">Erişilebilirlik <span class="n">15</span></a>
+          <a href="#kurallar">Kurallar <span class="n">16</span></a>
+        </div>
+      </details>
+    </nav>
+
+    <div class="side-foot">
+      Monokrom tasarım sistemi.<br>
+      Tema, işletim sistemi tercihine göre otomatik açık/koyu.
+    </div>
+  </aside>
+
+  <!-- ==================== ANA İÇERİK ==================== -->
+  <main class="main">
+
+    <header class="top">
+      <h1>Sentez — Sistem Tasarımı</h1>
+      <p>Uygulamanın tüm arayüz bileşenlerinin referans sayfası. Her bölümde önce <b>canlı önizleme</b>, ardından <b>nasıl kullanılır</b> (gerçek Tailwind sınıfları ve CSS değişkenleri) bulunur. Kod örnekleri doğrudan <code>src/</code> altındaki bileşenlerden alınmıştır.</p>
+      <div class="chips">
+        <span class="chip">v1.0</span>
+        <span class="chip">Monokrom</span>
+        <span class="chip">Inter</span>
+        <span class="chip on">Tailwind + CSS değişkenleri</span>
+      </div>
+    </header>
+
+    <!-- ============ 01 RENKLER ============ -->
+    <section class="sec" id="renkler">
+      <div class="sec-head">
+        <div class="kicker">01 · TEMEL</div>
+        <h2>Renkler</h2>
+        <p>Sistem tamamen monokromdur: tek "marka rengi" <b>ink</b> (mürekkep) — düğmeler, seçili durumlar ve vurgular bununla yapılır. Yüzeyler gri tonlamasıyla katmanlanır. Kırmızı yalnızca tehlikeli eylem ve kayıt durumları için istisnadır.</p>
+      </div>
+
+      <div class="demo">
+        <div class="demo-tag">ÖNİZLEME — YÜZEYLER</div>
+        <div class="demo-grid">
+          <div class="sw"><div class="box" style="background:var(--c-bg)"></div><div class="meta"><div class="nm">bg</div><div class="vr">--c-bg</div><div class="hx">açık #ffffff · koyu #212121</div></div></div>
+          <div class="sw"><div class="box" style="background:var(--c-side)"></div><div class="meta"><div class="nm">side</div><div class="vr">--c-side</div><div class="hx">açık #f7f7f7 · koyu #181818</div></div></div>
+          <div class="sw"><div class="box" style="background:var(--c-surface)"></div><div class="meta"><div class="nm">surface</div><div class="vr">--c-surface</div><div class="hx">açık #f4f4f4 · koyu #2c2c2c</div></div></div>
+          <div class="sw"><div class="box" style="background:var(--c-hover)"></div><div class="meta"><div class="nm">hover</div><div class="vr">--c-hover</div><div class="hx">açık #ececec · koyu #383838</div></div></div>
+          <div class="sw"><div class="box" style="background:var(--c-line)"></div><div class="meta"><div class="nm">line</div><div class="vr">--c-line</div><div class="hx">açık #e5e5e5 · koyu #3d3d3d</div></div></div>
+          <div class="sw"><div class="box" style="background:var(--c-panel)"></div><div class="meta"><div class="nm">panel</div><div class="vr">--c-panel</div><div class="hx">açık #ffffff · koyu #2b2b2b</div></div></div>
+        </div>
+      </div>
+
+      <div class="demo">
+        <div class="demo-tag">ÖNİZLEME — İNK / METİN</div>
+        <div class="demo-grid">
+          <div class="sw"><div class="box" style="background:var(--c-ink);display:grid;place-items:center;color:var(--c-ink-fg);font-weight:600;font-size:13px">ink-fg</div><div class="meta"><div class="nm">ink + ink-fg</div><div class="vr">--c-ink / --c-ink-fg</div><div class="hx">birincil düğme ve seçili durum</div></div></div>
+          <div class="sw"><div class="box" style="background:var(--c-bg);display:grid;place-items:center;color:var(--c-fg);font-weight:600;font-size:13px">fg</div><div class="meta"><div class="nm">fg</div><div class="vr">--c-fg</div><div class="hx">başlık ve gövde metni</div></div></div>
+          <div class="sw"><div class="box" style="background:var(--c-bg);display:grid;place-items:center;color:var(--c-muted);font-weight:600;font-size:13px">muted</div><div class="meta"><div class="nm">muted</div><div class="vr">--c-muted</div><div class="hx">ikincil metin, açıklama</div></div></div>
+          <div class="sw"><div class="box" style="background:var(--c-bg);display:grid;place-items:center;color:#ef4444;font-weight:600;font-size:13px">danger</div><div class="meta"><div class="nm">danger (istisna)</div><div class="vr">#ef4444</div><div class="hx">yalnız sil / kayıt / hata</div></div></div>
+        </div>
+      </div>
+
+      <div class="usage">
+        <div class="t">NASIL KULLANILIR</div>
+        <pre><code><span class="c">&lt;!-- Tailwind: theme tokenları --&gt;</span>
+&lt;div class=<span class="v">"bg-bg text-fg"</span>&gt;…&lt;/div&gt;
+&lt;aside class=<span class="v">"bg-side border-line"</span>&gt;…&lt;/aside&gt;
+&lt;button class=<span class="v">"bg-ink text-ink-fg"</span>&gt;Gönder&lt;/button&gt;
+
+<span class="c">/* Ham CSS'te değişkenler (src/index.css) */</span>
+color: <span class="v">var(--c-fg)</span>;      <span class="c">/* ana metin */</span>
+color: <span class="v">var(--c-muted)</span>;   <span class="c">/* ikincil metin */</span>
+border: 1px solid <span class="v">var(--c-line)</span>;
+
+<span class="c">/* Koyu tema: &lt;html class="dark"&gt; → .dark { … } bloğu */</span></code></pre>
+        <p class="note"><b>Kural:</b> hiçbir bileşende saf siyah (#000) veya saf beyaz (#fff) yazma; her zaman token kullan. Koyu temada "siyah" yumuşak antrasit #212121'dir.</p>
+      </div>
+    </section>
+
+    <!-- ============ 02 TİPOGRAFİ ============ -->
+    <section class="sec" id="tipografi">
+      <div class="sec-head">
+        <div class="kicker">02 · TEMEL</div>
+        <h2>Tipografi</h2>
+        <p>Tek aile: <b>Inter</b> (variable, 100–900). Gövdeye <code>-0.011em</code> harf aralığı uygulanır. Kod için sistem monospace yığını. Boyutlar 11–28px arasında sıkıştırılmıştır; ara boyut uydurma.</p>
+      </div>
+
+      <div class="demo">
+        <div class="demo-tag">ÖNİZLEME — ÖLÇEK</div>
+        <div class="type-row"><div class="spec">28px · 700 · -0.02em</div><div class="sample" style="font-size:28px;font-weight:700;letter-spacing:-0.02em">Sistem Tasarımı</div></div>
+        <div class="type-row"><div class="spec">20px · 700</div><div class="sample" style="font-size:20px;font-weight:700">Bölüm başlığı (h2)</div></div>
+        <div class="type-row"><div class="spec">15px · 400 · leading 1.55</div><div class="sample" style="font-size:15px;line-height:1.55">Gövde metni ve mesajlar. Enter gönderir, Shift+Enter yeni satır açar.</div></div>
+        <div class="type-row"><div class="spec">13.5px · 500</div><div class="sample" style="font-size:13.5px;font-weight:500">Ayar satırı başlığı, orta vurgu</div></div>
+        <div class="type-row"><div class="spec">13px · 500</div><div class="sample" style="font-size:13px;font-weight:500">Düğme ve menü metni</div></div>
+        <div class="type-row"><div class="spec">12px · 500 · muted</div><div class="sample" style="font-size:12px;color:var(--c-muted)">Çip ve etiket metni</div></div>
+        <div class="type-row"><div class="spec">11px · 600 · muted</div><div class="sample" style="font-size:11px;font-weight:600;color:var(--c-muted);letter-spacing:.06em">NAV LABEL · KÜÇÜK BAŞLIK</div></div>
+        <div class="type-row"><div class="spec">mono 12px</div><div class="sample" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px">const model = "wave-2-orta";</div></div>
+      </div>
+
+      <div class="usage">
+        <div class="t">NASIL KULLANILIR</div>
+        <pre><code><span class="c">/* src/index.css — gövde ayarı */</span>
+body {
+  font-family: <span class="v">"Inter"</span>, ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: <span class="v">-0.011em</span>;
+}
+
+<span class="c">&lt;!-- Tailwind boyutları --&gt;</span>
+&lt;h1 class=<span class="v">"text-[28px] font-bold tracking-[-0.02em]"</span>&gt;
+&lt;p  class=<span class="v">"text-[15px] leading-6"</span>&gt;
+&lt;span class=<span class="v">"text-xs text-muted"</span>&gt;   <span class="c">/* 12px */</span>
+&lt;code class=<span class="v">"font-mono text-[12px]"</span>&gt;</code></pre>
+      </div>
+    </section>
+
+    <!-- ============ 03 YÜZEYLER ============ -->
+    <section class="sec" id="yuzeyler">
+      <div class="sec-head">
+        <div class="kicker">03 · TEMEL</div>
+        <h2>Yüzeyler, Köşeler ve Gölgeler</h2>
+        <p>Köşe yarıçapı öğenin büyülük ölçeğini belirtir: <b>pill</b> (düğme/çip) → <b>2xl</b> (balon/ek kart) → <b>3xl</b> (composer) → <b>xl</b> (menü satırı) → <b>lg</b> (kart). Gölge yalnızca yüzen katmanlarda (menü, modal) kullanılır.</p>
+      </div>
+
+      <div class="demo">
+        <div class="demo-tag">ÖNİZLEME</div>
+        <div class="row">
+          <div style="width:120px;height:56px;border-radius:9999px;background:var(--c-surface);box-shadow:inset 0 0 0 1px var(--c-line);display:grid;place-items:center;font-size:11px;color:var(--c-muted)">pill</div>
+          <div style="width:120px;height:56px;border-radius:12px;background:var(--c-surface);box-shadow:inset 0 0 0 1px var(--c-line);display:grid;place-items:center;font-size:11px;color:var(--c-muted)">lg · 12px</div>
+          <div style="width:120px;height:56px;border-radius:16px;background:var(--c-surface);box-shadow:inset 0 0 0 1px var(--c-line);display:grid;place-items:center;font-size:11px;color:var(--c-muted)">xl · 16px</div>
+          <div style="width:120px;height:56px;border-radius:24px;background:var(--c-surface);box-shadow:inset 0 0 0 1px var(--c-line);display:grid;place-items:center;font-size:11px;color:var(--c-muted)">3xl · 24px</div>
+          <div style="width:150px;height:56px;border-radius:16px;background:var(--c-panel);box-shadow:var(--c-shadow);display:grid;place-items:center;font-size:11px;color:var(--c-muted)">yüzen + gölge</div>
+        </div>
+      </div>
+
+      <div class="usage">
+        <div class="t">NASIL KULLANILIR</div>
+        <pre><code>&lt;button class=<span class="v">"rounded-full"</span>&gt;        <span class="c">/* pill: düğme, çip */</span>
+&lt;div    class=<span class="v">"rounded-xl"</span>&gt;          <span class="c">/* menü satırı, kart */</span>
+&lt;div    class=<span class="v">"rounded-3xl border border-line bg-panel"</span>&gt; <span class="c">/* composer */</span>
+&lt;div    class=<span class="v">"rounded-2xl ring-1 ring-line"</span>&gt;           <span class="c">/* ek önizleme */</span>
+
+<span class="c">/* Gölgeler token olarak tanımlı — tek tek yazma */</span>
+box-shadow: <span class="v">var(--c-shadow)</span>;  <span class="c">/* yalnız menü / modal / çekmece */</span></code></pre>
+      </div>
+    </section>
+
+    <!-- ============ 04 BUTONLAR ============ -->
+    <section class="sec" id="butonlar">
+      <div class="sec-head">
+        <div class="kicker">04 · BİLEŞENLER</div>
+        <h2>Butonlar</h2>
+        <p>Tüm düğmeler <b>pill</b> biçimindedir (36px yükseklik, 13px metin). Üç hiyerarşi: <b>primary</b> (ink dolu — tek birincil eylem), <b>secondary</b> (kenarlıklı), <b>ghost</b> (yalnız metin). Hover'da dolgu değil <b>opaklık</b> düşer; active'de <b>scale(.96)</b> daralır.</p>
+      </div>
+
+      <div class="demo">
+        <div class="demo-tag">ÖNİZLEME — TÜRLER</div>
+        <div class="row">
+          <button class="btn btn-primary">Devam et <svg class="ic" style="width:13px;height:13px"><use href="#i-chev"/></svg></button>
+          <button class="btn btn-secondary">Vazgeç</button>
+          <button class="btn btn-ghost">İptal</button>
+          <button class="btn btn-danger">Sohbeti sil</button>
+          <button class="btn btn-send" aria-label="Gönder"><svg class="ic"><use href="#i-send"/></svg></button>
+          <button class="btn btn-primary is-disabled" disabled>Gönderiliyor <span class="spin"></span></button>
+        </div>
+      </div>
+
+      <div class="demo">
+        <div class="demo-tag">ÖNİZLEME — DURUMLAR (primary)</div>
+        <div class="state-grid">
+          <div class="state-cell"><span class="lbl">default</span><button class="btn btn-primary">Kaydet</button></div>
+          <div class="state-cell"><span class="lbl">hover</span><button class="btn btn-primary" style="opacity:.85">Kaydet</button></div>
+          <div class="state-cell"><span class="lbl">active</span><button class="btn btn-primary" style="transform:scale(.96)">Kaydet</button></div>
+          <div class="state-cell"><span class="lbl">focus-visible</span><button class="btn btn-primary focus-demo">Kaydet</button></div>
+          <div class="state-cell"><span class="lbl">disabled</span><button class="btn btn-primary" disabled>Kaydet</button></div>
+          <div class="state-cell"><span class="lbl">loading</span><button class="btn btn-primary" disabled>Kaydediliyor <span class="spin"></span></button></div>
+        </div>
+      </div>
+
+      <div class="usage">
+        <div class="t">NASIL KULLANILIR</div>
+        <pre><code><span class="c">&lt;!-- primary (Composer.tsx'ten birebir) --&gt;</span>
+&lt;button class=<span class="v">"inline-flex h-9 items-center gap-1.5 rounded-full
+  bg-ink pl-3 pr-2.5 text-[13px] font-medium text-ink-fg
+  transition-opacity hover:opacity-85"</span>&gt;
+
+<span class="c">&lt;!-- gönder (dolu yuvarlak) --&gt;</span>
+&lt;button class=<span class="v">"flex h-9 w-9 items-center justify-center rounded-full
+  bg-ink text-ink-fg transition hover:opacity-90 active:scale-90
+  disabled:bg-hover disabled:text-muted disabled:active:scale-100"</span>&gt;
+
+<span class="c">&lt;!-- secondary: model seçici biçimi --&gt;</span>
+&lt;button class=<span class="v">"inline-flex h-9 items-center gap-1.5 rounded-full
+  border border-line bg-bg px-3.5 text-[13px] font-medium
+  active:scale-95 hover:bg-hover"</span>&gt;</code></pre>
+        <p class="note"><b>Kural:</b> bir görünümde en fazla bir tane primary düğme olur. danger düğmesi her zaman ghost taban + kırmızı metindir; dolu kırmızı buton yok.</p>
+      </div>
+    </section>
+
+    <!-- ============ 05 İKON BUTONLARI ============ -->
+    <section class="sec" id="ikon-butonlari">
+      <div class="sec-head">
+        <div class="kicker">05 · BİLEŞENLER</div>
+        <h2>İkon Butonları</h2>
+        <p>36×36 yuvarlak, varsayılan <b>muted</b>; hover'da <b>hover</b> zemin + <b>fg</b> ikon. Başlık çubuğundakiler 40×40'tür. Her ikon butonunun <code>aria-label</code'i zorunludur.</p>
+      </div>
+
+      <div class="demo">
+        <div class="demo-tag">ÖNİZLEME</div>
+        <div class="row">
+          <button class="icon-btn" aria-label="Ara"><svg class="ic"><use href="#i-search"/></svg></button>
+          <button class="icon-btn" aria-label="Ekle"><svg class="ic"><use href="#i-plus"/></svg></button>
+          <button class="icon-btn" aria-label="Ayarlar"><svg class="ic"><use href="#i-gear"/></svg></button>
+          <button class="icon-btn" aria-label="Mikrofon"><svg class="ic"><use href="#i-mic"/></svg></button>
+          <button class="icon-btn" aria-label="Kapat"><svg class="ic"><use href="#i-x"/></svg></button>
+          <button class="icon-btn" disabled aria-label="Kopyala (pasif)"><svg class="ic"><use href="#i-copy"/></svg></button>
+        </div>
+      </div>
+
+      <div class="usage">
+        <div class="t">NASIL KULLANILIR</div>
+        <pre><code><span class="c">&lt;!-- standart (HeaderActions.tsx biçimi, 36px) --&gt;</span>
+&lt;button aria-label=<span class="v">"Kapat"</span>
+  class=<span class="v">"flex h-9 w-9 items-center justify-center rounded-full
+    text-muted transition-colors duration-150
+    hover:bg-hover hover:text-fg"</span>&gt;
+
+<span class="c">&lt;!-- pasif: opacity .4, hover zemi yok --&gt;</span>
+… disabled:opacity-40 disabled:hover:bg-transparent …
+
+<span class="c">&lt;!-- mesaj altı küçük aksiyonlar: h-7 w-6 --&gt;</span>
+&lt;button class=<span class="v">"flex h-7 w-6 items-center justify-center rounded-full
+  text-muted hover:bg-surface hover:text-fg disabled:opacity-30"</span>&gt;</code></pre>
+      </div>
+    </section>
+
+    <!-- ============ 06 GİRDİLER ============ -->
+    <section class="sec" id="girdiler">
+      <div class="sec-head">
+        <div class="kicker">06 · BİLEŞENLER</div>
+        <h2>Girdiler</h2>
+        <p>Arama/basit girişler <b>pill</b> görünümüdür. Mesaj girişi (composer) farklı bir canlılıktadır: geniş, <b>3xl</b> köşeli, panel zeminli kabın içinde şeffaf textarea. Odak durumunda kenarlık koyulaşır + hafif hale.</p>
+      </div>
+
+      <div class="demo">
+        <div class="demo-tag">ÖNİZLEME</div>
+        <div class="stack">
+          <div style="max-width:340px">
+            <input class="input" type="text" placeholder="Sohbetlerde ara…">
+          </div>
+          <div style="max-width:340px">
+            <input class="input focus-demo" type="text" value="Focus durumda" aria-label="Odak örneği">
+          </div>
+        </div>
+      </div>
+
+      <div class="usage">
+        <div class="t">NASIL KULLANILIR</div>
+        <pre><code><span class="c">&lt;!-- pill giriş --&gt;</span>
+&lt;input class=<span class="v">"h-9 w-full rounded-full border border-line bg-bg px-3.5
+  text-sm outline-none placeholder:text-muted/80
+  focus:border-fg/40 focus:ring-2 focus:ring-fg/10"</span>&gt;
+
+<span class="c">&lt;!-- composer kabı + textarea (Composer.tsx) --&gt;</span>
+&lt;div class=<span class="v">"relative rounded-3xl border border-line bg-panel p-2"</span>&gt;
+  &lt;textarea class=<span class="v">"block max-h-[220px] w-full resize-none bg-transparent
+    px-3 pb-1.5 pt-2.5 text-[15px] leading-6 outline-none
+    placeholder:text-muted/80"</span>&gt;&lt;/textarea&gt;
+&lt;/div&gt;</code></pre>
+      </div>
+    </section>
+
+    <!-- ============ 07 TOGGLE ============ -->
+    <section class="sec" id="toggle">
+      <div class="sec-head">
+        <div class="kicker">07 · BİLEŞENLER</div>
+        <h2>Anahtar (Toggle)</h2>
+        <p>46×26 pill anahtar. Kapalı: <b>hover</b> zemin + ince <b>line</b> halka; açık: <b>ink</b> dolgu. Top 300ms <code>--ease-smooth</code> ile kayar. Ayarlar listelerinde satır başına bir tane.</p>
+      </div>
+
+      <div class="demo">
+        <div class="demo-tag">ÖNİZLEME — GERÇEKTEN ÇALIŞIR</div>
+        <div style="max-width:420px">
+          <div class="toggle-row">
+            <div><div class="tt">Koyu tema</div><div class="td">Arayüzü koyu renklere geçir</div></div>
+            <span class="toggle"><input type="checkbox" checked aria-label="Koyu tema"><span class="tr"></span><span class="kn"></span></span>
+          </div>
+          <div class="toggle-row">
+            <div><div class="tt">Sesli okuma</div><div class="td">Yanıtları yüksek sesle oku</div></div>
+            <span class="toggle"><input type="checkbox" aria-label="Sesli okuma"><span class="tr"></span><span class="kn"></span></span>
+          </div>
+          <div class="toggle-row">
+            <div><div class="tt">Çaba kadranı</div><div class="td">Yanıt derinliğini elle ayarla</div></div>
+            <span class="toggle"><input type="checkbox" checked aria-label="Çaba kadranı"><span class="tr"></span><span class="kn"></span></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="usage">
+        <div class="t">NASIL KULLANILIR</div>
+        <pre><code><span class="c">&lt;!-- SettingsUi.tsx --&gt;</span>
+&lt;button role=<span class="v">"switch"</span> aria-checked=<span class="v">{checked}</span>
+  class=<span class="v">"relative h-[26px] w-[46px] rounded-full transition-colors duration-300"</span> +
+  (checked ? <span class="v">"bg-ink"</span> : <span class="v">"bg-hover ring-1 ring-inset ring-line"</span>)&gt;
+  &lt;span class=<span class="v">"absolute top-[3px] left-[3px] h-5 w-5 rounded-full bg-bg
+    transition-transform duration-300 ease-smooth"</span>
+    style=<span class="v">"transform: translateX({checked ? 20 : 0}px)"</span> /&gt;
+&lt;/button&gt;</code></pre>
+      </div>
+    </section>
+
+    <!-- ============ 08 ROZETLER ============ -->
+    <section class="sec" id="rozetler">
+      <div class="sec-head">
+        <div class="kicker">08 · BİLEŞENLER</div>
+        <h2>Rozetler ve Çipler</h2>
+        <p>Dört varyant: <b>chip</b> (surface zemin, filtre/etiket), <b>aktif chip</b> (ink dolgu), <b>kenarlıklı çip</b> (dosya/ek), <b>sayaç</b> (16px tabular). Klavye kısayolu için <kbd>kbd</kbd>.</p>
+      </div>
+
+      <div class="demo">
+        <div class="demo-tag">ÖNİZLEME</div>
+        <div class="stack">
+          <div class="row">
+            <span class="chip on">Tümü <span class="count" style="background:rgba(255,255,255,.2);color:inherit">12</span></span>
+            <span class="chip">Sohbetler</span>
+            <span class="chip">Ayarlar</span>
+            <span class="chip"><span class="dot"></span> Çevrimiçi</span>
+            <span class="chip"><span class="dot muted"></span> Beklemede</span>
+          </div>
+          <div class="row">
+            <button class="chip-outline"><svg class="ic" style="width:13px;height:13px"><use href="#i-file"/></svg> app.tsx</button>
+            <button class="chip-outline"><svg class="ic" style="width:13px;height:13px"><use href="#i-file"/></svg> stil.css</button>
+            <span class="badge-nim">NIM</span>
+            <span class="chip" style="padding:2px 8px;font-size:11px">v1.0</span>
+          </div>
+          <div class="row">
+            <span style="font-size:12.5px;color:var(--c-muted)">Gönder:</span> <kbd>Enter</kbd>
+            <span style="font-size:12.5px;color:var(--c-muted)">Ara:</span> <kbd>Ctrl K</kbd>
+          </div>
+        </div>
+      </div>
+
+      <div class="usage">
+        <div class="t">NASIL KULLANILIR</div>
+        <pre><code><span class="c">&lt;!-- filtre çipi (SearchModal.tsx) --&gt;</span>
+&lt;button class=<span class="v">"rounded-full px-3 py-1 text-xs"</span> +
+  (aktif ? <span class="v">"bg-ink text-ink-fg"</span> : <span class="v">"bg-surface text-muted ring-1 ring-line hover:text-fg"</span>)&gt;
+
+<span class="c">&lt;!-- dosya çipi (MessageItem.tsx) --&gt;</span>
+&lt;span class=<span class="v">"inline-flex items-center gap-1.5 rounded-full border border-line
+  px-2.5 py-1 text-xs transition-colors hover:bg-surface"</span>&gt;
+
+<span class="c">&lt;!-- sayaç --&gt;</span>
+&lt;span class=<span class="v">"flex h-4 w-4 items-center justify-center rounded-full
+  bg-hover text-[10px] tabular-nums"</span>&gt;3&lt;/span&gt;</code></pre>
+      </div>
+    </section>
+
+    <!-- ============ 09 SEKMELEr ============ -->
+    <section class="sec" id="sekmeler">
+      <div class="sec-head">
+        <div class="kicker">09 · BİLEŞENLER</div>
+        <h2>Sekmeler</h2>
+        <p>Sağ panelde kullanılır (Dosyalar / Önizleme / Kod). Aktif sekme <b>fg</b> renkli + 2px alt çizgili; pasifler muted. Alt çizgi panel genişliğine yayılır, sekme başına değil.</p>
+      </div>
+
+      <div class="demo" style="padding:0">
+        <div class="demo-tag">ÖNİZLEME</div>
+        <div class="tabs" style="padding:0 8px">
+          <button class="tab on"><svg class="ic" style="width:14px;height:14px"><use href="#i-file"/></svg> Dosyalar</button>
+          <button class="tab">Önizleme</button>
+          <button class="tab">Kod</button>
+        </div>
+        <div style="padding:16px;font-size:13px;color:var(--c-muted)">Aktif sekmenin içerik alanı…</div>
+      </div>
+
+      <div class="usage">
+        <div class="t">NASIL KULLANILIR</div>
+        <pre><code>&lt;div class=<span class="v">"flex border-b border-line"</span>&gt;
+  &lt;button class=<span class="v">"px-3 py-2 text-[13px] font-medium -mb-px
+    border-b-2 text-fg border-fg"</span>&gt;Dosyalar&lt;/button&gt;   <span class="c">/* aktif */</span>
+  &lt;button class=<span class="v">"px-3 py-2 text-[13px] font-medium -mb-px
+    border-b-2 border-transparent text-muted hover:text-fg"</span>&gt;Kod&lt;/button&gt;
+&lt;/div&gt;</code></pre>
+      </div>
+    </section>
+
+    <!-- ============ 10 MESAJLAR ============ -->
+    <section class="sec" id="mesajlar">
+      <div class="sec-head">
+        <div class="kicker">10 · SOHBET</div>
+        <h2>Mesaj Balonları</h2>
+        <p>Kullanıcı mesajı sağda <b>surface</b> balonda (max %85 genişlik, 3xl köşe); asistan mesajı balonsuz, doğrudan gövdede 15px. Balon girişinde <code>msg-user</code> animasyonu çalar. Mesaj altında mute/fg küçük ikon aksiyonları (kopyala, yeniden dene) durur.</p>
+      </div>
+
+      <div class="demo">
+        <div class="demo-tag">ÖNİZLEME</div>
+        <div class="chat-line" style="max-width:560px">
+          <div class="bubble-user">Sentez'e hoş geldin — sistem tasarımı nasıl çalışıyor?</div>
+          <div>
+            <div class="ai-msg">Sol taraftaki klasörlerden her bölüme atlayabilir, her kartta önizleme + kullanım kodunu bulabilirsin. Örnek kodlar doğrudan uygulama kaynağından alınmıştır.</div>
+            <div class="ai-actions">
+              <button class="icon-btn sm" aria-label="Kopyala"><svg class="ic" style="width:13px;height:13px"><use href="#i-copy"/></svg></button>
+              <button class="icon-btn sm" aria-label="Yeniden oluştur"><svg class="ic" style="width:13px;height:13px"><use href="#i-refresh"/></svg></button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="usage">
+        <div class="t">NASIL KULLANILIR</div>
+        <pre><code><span class="c">&lt;!-- kullanıcı balonu --&gt;</span>
+&lt;div class=<span class="v">"group animate-msg-user flex flex-col items-end gap-1.5"</span>&gt;
+  &lt;div class=<span class="v">"rounded-3xl bg-surface px-4 py-2.5 text-[15px] leading-6 max-w-[85%]"</span>&gt;…&lt;/div&gt;
+&lt;/div&gt;
+
+<span class="c">&lt;!-- asistan mesajı: balon YOK, balon köşeleri yalnız kullanıcıda --&gt;</span>
+&lt;div class=<span class="v">"text-[15px] leading-relaxed max-w-[85%]"</span>&gt;…&lt;/div&gt;</code></pre>
+      </div>
+    </section>
+
+    <!-- ============ 11 MODEL SEÇİCİ ============ -->
+    <section class="sec" id="model-secici">
+      <div class="sec-head">
+        <div class="kicker">11 · SOHBET</div>
+        <h2>Model Seçici</h2>
+        <p>Kapalı hali secondary pill; açılır menü <b>panel</b> zemin + gölge, satırlar <b>xl</b> köşe. Seçili satırda check ikonu sağda. Marka adı Solda (Snap/Wave/Flow/Foto), altında gerçek model açıklaması; NIM kaynaklı olanlarda <span class="badge-nim">NIM</span> rozeti.</p>
+      </div>
+
+      <div class="demo">
+        <div class="demo-tag">ÖNİZLEME</div>
+        <div class="stack">
+          <div><button class="model-pill"><svg class="ic" style="width:14px;height:14px"><use href="#i-spark"/></svg> Wave 2 Orta <svg class="ic chev-d"><use href="#i-chev-d"/></svg></button></div>
+          <div class="menu">
+            <button class="menu-row">
+              <div><div class="nm">Snap Lite</div><div class="ds">Hızlı yanıtlar, günlük sohbet</div></div>
+              <span class="ck hide"><svg class="ic" style="width:15px;height:15px"><use href="#i-check"/></svg></span>
+            </button>
+            <button class="menu-row">
+              <div><div class="nm">Wave 2 Orta <span class="badge-nim">NIM</span></div><div class="ds">Dengeli — varsayılan</div></div>
+              <span class="ck"><svg class="ic" style="width:15px;height:15px"><use href="#i-check"/></svg></span>
+            </button>
+            <button class="menu-row">
+              <div><div class="nm">Flow Derin</div><div class="ds">Uzun muhakeme, kod ve analiz</div></div>
+              <span class="ck hide"><svg class="ic" style="width:15px;height:15px"><use href="#i-check"/></svg></span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="usage">
+        <div class="t">NASIL KULLANILIR</div>
+        <pre><code><span class="c">&lt;!-- tetikleyici (ModelPicker.tsx) --&gt;</span>
+&lt;button class=<span class="v">"inline-flex h-9 max-w-[190px] items-center gap-1.5 rounded-full
+  border border-line bg-bg px-3.5 active:scale-95 text-[13px] font-medium
+  transition duration-150 hover:bg-hover"</span>&gt;
+
+<span class="c">&lt;!-- menü satırı --&gt;</span>
+&lt;button class=<span class="v">"flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left
+  text-sm transition-[background-color,transform] duration-150
+  hover:bg-hover active:scale-[0.98]"</span>&gt;</code></pre>
+      </div>
+    </section>
+
+    <!-- ============ 12 COMPOSER ============ -->
+    <section class="sec" id="composer">
+      <div class="sec-head">
+        <div class="kicker">12 · SOHBET</div>
+        <h2>Composer</h2>
+        <p>Mesaj girişinin tamamı: <b>panel</b> zemin, <b>3xl</b> köşe kabın içinde şeffaf textarea (15px), altta ince ayraç; solda model pill'i, sağda mikrofon ve gönder. Gönder boşken pasiftir (<b>hover</b> zemin), basarken <b>scale(.9)</b>.</p>
+      </div>
+
+      <div class="demo">
+        <div class="demo-tag">ÖNİZLEME</div>
+        <div class="composer" style="max-width:640px">
+          <textarea rows="2" placeholder="Bir mesaj yaz…" aria-label="Mesaj"></textarea>
+          <div class="bar">
+            <button class="model-pill" style="height:32px;font-size:12.5px"><svg class="ic" style="width:13px;height:13px"><use href="#i-spark"/></svg> Wave 2 Orta <svg class="ic chev-d"><use href="#i-chev-d"/></svg></button>
+            <div class="row" style="gap:4px">
+              <button class="icon-btn" aria-label="Dosya ekle"><svg class="ic"><use href="#i-plus"/></svg></button>
+              <button class="icon-btn" aria-label="Mikrofon"><svg class="ic"><use href="#i-mic"/></svg></button>
+              <button class="btn-send" aria-label="Gönder"><svg class="ic"><use href="#i-send"/></svg></button>
+            </div>
+          </div>
+        </div>
+        <p class="note">Gönder butonu: içerik varsa <b>ink</b> dolgu; boşken <b>hover</b> zemin + muted ikon, tıklanamaz.</p>
+      </div>
+
+      <div class="usage">
+        <div class="t">NASIL KULLANILIR</div>
+        <pre><code><span class="c">&lt;!-- kabın alt barı (Composer.tsx) --&gt;</span>
+&lt;div class=<span class="v">"mt-1 flex items-center justify-between gap-2
+  border-t border-line/60 px-1 pt-2"</span>&gt;
+
+<span class="c">&lt;!-- gönder: aktif / pasif --&gt;</span>
+&lt;button class=<span class="v">"flex h-9 w-9 items-center justify-center rounded-full
+  bg-ink text-ink-fg transition hover:opacity-90 active:scale-90
+  disabled:bg-hover disabled:text-muted"</span>&gt;…&lt;/button&gt;</code></pre>
+      </div>
+    </section>
+
+    <!-- ============ 13 AGENT KARTI ============ -->
+    <section class="sec" id="agent-karti">
+      <div class="sec-head">
+        <div class="kicker">13 · SOHBET</div>
+        <h2>Agent Kartı</h2>
+        <p>Agent bir işi yaptığında satır içinde kart gösterir: araç adı + yeşil/ink onay rozeti + süre. Plan varsa ilerleme çubuğu (surface ray + ink dolgu), üretilen dosyalar kenarlıklı çip olarak listelenir.</p>
+      </div>
+
+      <div class="demo">
+        <div class="demo-tag">ÖNİZLEME</div>
+        <div class="stack" style="max-width:480px">
+          <div class="step">
+            <span class="ok"><svg class="ic"><use href="#i-check"/></svg></span>
+            <span><b style="font-weight:600">dosya oluşturuldu</b> <span style="color:var(--c-muted)">— index.html</span></span>
+            <span class="tm">1.2s</span>
+          </div>
+          <div class="step">
+            <span class="ok"><svg class="ic"><use href="#i-check"/></svg></span>
+            <span><b style="font-weight:600">komut çalıştırıldı</b> <span style="color:var(--c-muted)">— npm run build</span></span>
+            <span class="tm">4.8s</span>
+          </div>
+          <div>
+            <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--c-muted);margin-bottom:6px"><span>Plan</span><span>3/5</span></div>
+            <div class="progress"><i style="width:60%"></i></div>
+          </div>
+          <div class="row">
+            <button class="chip-outline"><svg class="ic" style="width:13px;height:13px"><use href="#i-file"/></svg> index.html</button>
+            <button class="chip-outline"><svg class="ic" style="width:13px;height:13px"><use href="#i-file"/></svg> tema.css</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="usage">
+        <div class="t">NASIL KULLANILIR</div>
+        <pre><code><span class="c">&lt;!-- ilerleme çubuğu (MessageItem.tsx) --&gt;</span>
+&lt;div class=<span class="v">"h-1 overflow-hidden rounded-full bg-surface"</span>&gt;
+  &lt;div class=<span class="v">"h-full rounded-full bg-ink transition-all"</span> style=<span class="v">"width:60%"</span> /&gt;
+&lt;/div&gt;
+
+<span class="c">&lt;!-- adım onay rozeti: 18px ink daire + fg check --&gt;</span>
+&lt;span class=<span class="v">"flex h-[18px] w-[18px] items-center justify-center
+  rounded-full bg-ink text-ink-fg"</span>&gt;✓&lt;/span&gt;</code></pre>
+      </div>
+    </section>
+
+    <!-- ============ 14 ANİMASYONLAR ============ -->
+    <section class="sec" id="animasyonlar">
+      <div class="sec-head">
+        <div class="kicker">14 · SİSTEM</div>
+        <h2>Animasyonlar</h2>
+        <p>Animasyonlar yalnızca <b>opacity + transform</b> üzerinde çalışır (layout animasyonu yok). İki easing token'ı vardır: <code>--ease-smooth</code> (durum geçişleri) ve <code>--ease-out-soft</code> (girişler). Süreler 150–550ms arasıdır.</p>
+      </div>
+
+      <div class="demo">
+        <div class="demo-tag">ÖNİZLEME — CANLI</div>
+        <div class="row" style="gap:28px">
+          <div style="display:flex;flex-direction:column;gap:8px;align-items:center">
+            <div class="demo-pop"></div>
+            <span style="font-size:11px;color:var(--c-muted)">pop · 280ms</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px;align-items:center">
+            <span class="demo-shimmer">Düşünüyor…</span>
+            <span style="font-size:11px;color:var(--c-muted)">shimmer · 2.2s</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px;align-items:center">
+            <div class="row" style="gap:5px"><span class="dot"></span><span class="dot" style="animation-delay:.15s"></span><span class="dot" style="animation-delay:.3s"></span></div>
+            <span style="font-size:11px;color:var(--c-muted)">bounce-dot · yazıyor</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="demo" style="padding:6px 10px">
+        <div class="demo-tag">REFERANS</div>
+        <table class="anim-table">
+          <tr><th>AD</th><th>SÜRE</th><th>EASING</th><th>NEREDE</th></tr>
+          <tr><td class="mono">fade-up</td><td class="mono">550ms</td><td class="mono muted">ease-out-soft</td><td class="muted">sayfa/bölüm girişi</td></tr>
+          <tr><td class="mono">pop</td><td class="mono">280ms</td><td class="mono muted">ease-out-soft</td><td class="muted">menü, kart, composer butonları</td></tr>
+          <tr><td class="mono">msg-user</td><td class="mono">350ms</td><td class="mono muted">ease-out-soft</td><td class="muted">kullanıcı mesajı girişi</td></tr>
+          <tr><td class="mono">blur-in</td><td class="mono">500ms</td><td class="mono muted">—</td><td class="muted">asistan yanıtı girişi</td></tr>
+          <tr><td class="mono">stagger-in</td><td class="mono">280ms</td><td class="mono muted">ease-out-soft</td><td class="muted">açılır panel satırları (30ms kademe)</td></tr>
+          <tr><td class="mono">icon-swap</td><td class="mono">220ms</td><td class="mono muted">ease-out-soft</td><td class="muted">gönder ↔ durdur ikonu</td></tr>
+          <tr><td class="mono">shimmer</td><td class="mono">2.2s</td><td class="mono muted">linear</td><td class="muted">"düşünüyor" metni</td></tr>
+          <tr><td class="mono">bounce-dot</td><td class="mono">1.2s</td><td class="mono muted">ease-in-out</td><td class="muted">yazıyor noktaları</td></tr>
+        </table>
+      </div>
+
+      <div class="usage">
+        <div class="t">NASIL KULLANILIR</div>
+        <pre><code><span class="c">/* src/index.css */</span>
+--ease-smooth:    <span class="v">cubic-bezier(.32,.72,0,1)</span>;
+--ease-out-soft:  <span class="v">cubic-bezier(.22,1,.36,1)</span>;
+
+<span class="c">&lt;!-- Tailwind yardımcıları --&gt;</span>
+&lt;div class=<span class="v">"animate-pop"</span>&gt;…&lt;/div&gt;
+&lt;div class=<span class="v">"animate-msg-user"</span>&gt;…&lt;/div&gt;
+&lt;span class=<span class="v">"animate-icon-swap"</span>&gt;…&lt;/span&gt;
+
+<span class="c">/* prefers-reduced-motion: tüm animasyonlar ~0ms'ye çekilir */</span></code></pre>
+      </div>
+    </section>
+
+    <!-- ============ 15 ERİŞİLEBİLİRLİK ============ -->
+    <section class="sec" id="erisilebilirlik">
+      <div class="sec-head">
+        <div class="kicker">15 · SİSTEM</div>
+        <h2>Erişilebilirlik</h2>
+        <p>Sistem monokrom olduğu için kontrast doğal olarak yüksektir. Odak halkası her etkileşimli öğede aynıdır: 2px <b>fg</b> çizgi + 2px ofset.</p>
+      </div>
+
+      <div class="demo">
+        <div class="demo-tag">ÖNİZLEME — ODAK HALKASI</div>
+        <div class="row">
+          <button class="btn btn-primary focus-demo">Tab ile dene</button>
+          <button class="icon-btn focus-demo" aria-label="Örnek ikon buton"><svg class="ic"><use href="#i-search"/></svg></button>
+          <a href="#butonlar" class="focus-demo" style="font-size:13px;border-radius:8px;padding:4px 8px">Bağlantı odağı</a>
+        </div>
+        <dl class="kv" style="margin-top:18px">
+          <dt>fg / bg (açık)</dt><dd>#0d0d0d / #ffffff → ≈19:1 (AAA)</dd>
+          <dt>muted / bg (açık)</dt><dd>#737373 / #ffffff → ≈4.7:1 (AA)</dd>
+          <dt>fg / bg (koyu)</dt><dd>#f2f2f2 / #212121 → ≈14:1 (AAA)</dd>
+          <dt>muted / bg (koyu)</dt><dd>#a3a3a3 / #212121 → ≈6.4:1 (AA)</dd>
+          <dt>Odak halkası</dt><dd>outline: 2px solid fg · offset 2px</dd>
+          <dt>Hareket</dt><dd>prefers-reduced-motion → tüm animasyonlar kapanır</dd>
+        </dl>
+      </div>
+
+      <div class="usage">
+        <div class="t">NASIL KULLANILIR</div>
+        <pre><code><span class="c">/* global — src/index.css */</span>
+button:focus-visible, a:focus-visible {
+  outline: <span class="v">2px solid var(--c-fg)</span>;
+  outline-offset: <span class="v">2px</span>;
+}
+
+<span class="c">&lt;!-- her ikon butonda etiket zorunlu --&gt;</span>
+&lt;button <span class="v">aria-label="Kapat"</span>&gt;✕&lt;/button&gt;
+&lt;button <span class="v">role="switch" aria-checked="true"</span>&gt;…&lt;/button&gt;</code></pre>
+      </div>
+    </section>
+
+    <!-- ============ 16 KURALLAR ============ -->
+    <section class="sec" id="kurallar">
+      <div class="sec-head">
+        <div class="kicker">16 · SİSTEM</div>
+        <h2>Kurallar — Yap / Yapma</h2>
+        <p>Yeni bileşen eklerken bu liste geçerlidir. Amaç: arayüzün her yerinin aynı aileden görünmesi.</p>
+      </div>
+
+      <div class="dd">
+        <div class="col do">
+          <h3>YAP</h3>
+          <ul>
+            <li><b>Token kullan.</b> Renk, gölge ve easing her zaman <code>--c-*</code> / Tailwind token'ı; ham hex yazma.</li>
+            <li><b>Pill tercih et.</b> Eylem öğeleri (düğme, çip, seçici) daima <code>rounded-full</code>.</li>
+            <li><b>Hover = opaklık/zemin.</b> Primary'de <code>hover:opacity-85</code>, nötrde <code>hover:bg-hover</code>.</li>
+            <li><b>Basış = hafif daralma.</b> <code>active:scale-90..96</code>, 150ms.</li>
+            <li><b>Tekincil eylemi vurgula.</b> Bir görünümde bir tane ink dolu buton.</li>
+            <li><b>Koyu temada test et.</b> Tokenlar otomatik çevirir; yine de gölgeleri kontrol et.</li>
+          </ul>
+        </div>
+        <div class="col dont">
+          <h3>YAPMA</h3>
+          <ul>
+            <li><b>Marka rengi ekleme.</b> Mavi/yeşil/vurgu rengi yok; renk = durum, nicht stil.</li>
+            <li><b>Saf siyah/beyaz kullanma.</b> #000 ve #fff token değil; ink ve bg kullan.</li>
+            <li><b>Keskin köşe.</b> 0px köşe veya karışık yarıçap aileyi bozar.</li>
+            <li><b>Layout animasyonu.</b> width/height/top animasyonu yok; transform + opacity.</li>
+            <li><b>İkinci primary.</b> İki dolu ink butonu yan yana durmaz.</li>
+            <li><b>Etiketsiz ikon.</b> Anlamı belirsiz ikon butonu <code>aria-label</code> olmadan yayınlamaz.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <footer class="foot">
+      Sentez Sistem Tasarımı v1.0 · <code>design/index.html</code> — saf HTML/CSS, JS yok.<br>
+      Kod örnekleri <code>src/components/</code> ve <code>src/index.css</code> dosyalarından alınmıştır; tema işletim sistemi tercihine göre otomatik değişir.
+    </footer>
+
+  </main>
+</div>
+
+</body>
+</html>

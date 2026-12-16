@@ -6,7 +6,7 @@ Sade, ferah (siyah-beyaz) bir yapay zeka sohbet arayüzü. React + Vite + Tailwi
 
 - Modeller composer içindeki sade seçiciden seçilir (sadece model adları + **çaba**: düşük / orta / yüksek)
 - `+` menüsü: dosya yükle, fotoğraf yükle, görsel oluştur, ayarlar
-- Gerçek **Sentez API** bağlantısı (`https://sentez-api.vercel.app/v1`, OpenAI uyumlu): akışlı sohbet (SSE), muhakeme, görsel üretimi
+- İki altyapı: **NVIDIA NIM** (varsayılan; `https://integrate.api.nvidia.com/v1`, anahtar build.nvidia.com'dan) ve **Sentez API** (`https://sentez-api.vercel.app/v1`, OpenAI uyumlu). NIM modunda Sentez adlı modeller gerçek NIM modellerine eşlenir (ör. Wave 1 = Nemotron 3.5 Super VL 120B, Wave 2 = Qwen4 35B); Foto (görsel üretimi) NIM'de yoktur. Akışlı sohbet (SSE), muhakeme
 - Modeller canlı olarak `/v1/models` adresinden çekilir (çevrimdışıysa yerel listeye düşer)
 - API anahtarı yoksa **demo mod**: sahte yanıtlar akış halinde yazılır
 - Çoklu sohbet: yeniden adlandırma, silme, arama (`Ctrl/Cmd + K`)
@@ -33,7 +33,7 @@ Sade, ferah (siyah-beyaz) bir yapay zeka sohbet arayüzü. React + Vite + Tailwi
 
 ### Kod panelinde çalıştırma (Wasmer sandbox)
 
-Tüm kod çalıştırma tek bir yerden yapılır: [Wasmer](https://github.com/wasmerio/wasmer) (`@wasmer/sdk`, WebAssembly / WASIX). Kod sunucuya gitmez, tarayıcıda izole bir sandbox'ta çalışır. Panelde **Çalıştır**'a basınca `/runner.html` yeni sekmede açılır; çıktı akar, `input()` / `read` gibi girdiler için alttaki kutudan stdin gönderilir, **Durdur** ile süreç sonlandırılır.
+Tüm kod çalıştırma tek bir yerden yapılır: [Wasmer](https://github.com/wasmerio/wasmer) (`@wasmer/sdk`, WebAssembly / WASIX). Kod sunucuya gitmez, tarayıcıda izole bir sandbox'ta çalışır. Panelde **Çalıştır**'a basınca çalıştırıcı panelin içinde (`/runner.html`, gömülü iframe) açılır; çıktı akar, `input()` / `read` gibi girdiler için alttaki kutudan stdin gönderilir, **Durdur** ile süreç sonlandırılır. Sayfa yalıtımlı değilse (eski Safari) çalıştırıcı yeni sekmede açılır.
 
 | Dil | Wasmer paketi |
 | --- | --- |
